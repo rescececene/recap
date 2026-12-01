@@ -26,13 +26,13 @@ function show(name, keepScroll) {
   for (const el of document.querySelectorAll('.screen')) el.hidden = el.id !== `s-${name}`;
   if (!keepScroll) window.scrollTo(0, 0);
 }
-document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { rearm(); show(b.dataset.go); }));
 $('go-guide').onclick = () => show('guide');
 $('go-file').onclick = () => show('file');
 $('go-file0').onclick = () => show('file');
-$('cancel').onclick = () => { if (S.worker) { S.worker.terminate(); S.worker = null; } S.renderId++; if (!S.spare) spareWorker(); show('file'); };
+$('cancel').onclick = () => { if (S.worker) { S.worker.terminate(); S.worker = null; } S.renderId++; rearm(); show('file'); };
 $('expand').onclick = () => $('imgbox').classList.add('open');
-$('again').onclick = () => { resetResult(); if (!S.spare) spareWorker(); show('file'); };
+$('again').onclick = () => { resetResult(); rearm(); show('file'); };
 
 // ---- in-app browser banner
 function inAppBanner() {
@@ -75,7 +75,7 @@ window.__recap.ready = (async () => {
   ]);
   S.catJson = cat; S.cat = loadCatalog(cat); S.events = events; S.eras = eras; S.story = story;
   S.assets = await loadAssets('./');
-  spareWorker(); // load the reader code now, so going offline later (or a bad signal) cannot break reading
+  rearm(); // load the reader code now, so going offline later (or a bad signal) cannot break reading
 })();
 window.__recap.ready.catch(() => {});
 
@@ -84,13 +84,22 @@ function spareWorker() {
   try {
     const w = new Worker('./src/worker.js?v=20261202c', { type: 'module' });
     w.onerror = () => { if (S.spare === w) S.spare = null; w.terminate(); };
-    w.onmessage = (e) => { if (e.data?.type === 'ready') window.__recap.workerReady = true; };
+    w.onmessage = (e) => { if (e.data?.type === 'ready' && S.spare === w) window.__recap.workerReady = true; };
     S.spare = w;
   } catch { S.spare = null; }
+}
+const rearm = () => { if (!S.spare) spareWorker(); };
+// A worker that finished (or reported an error) is idle and stateless: keep it as the spare, so no download is needed for the next file.
+function recycle(w) {
+  if (S.spare) { w.terminate(); return; }
+  w.onerror = () => { if (S.spare === w) S.spare = null; w.terminate(); };
+  if (S.worker === w) S.worker = null;
+  w.onmessage = null; S.spare = w; window.__recap.workerReady = true;
 }
 function takeWorker() {
   const w = S.spare;
   S.spare = null;
+  window.__recap.workerReady = false;
   if (w) { w.onerror = null; return w; }
   return new Worker('./src/worker.js?v=20261202c', { type: 'module' });
 }
@@ -129,9 +138,9 @@ function start(files) {
   w.onmessage = async (e) => {
     const m = e.data;
     if (m.type === 'progress') progress(0.5 * (m.total ? m.done / m.total : 1));
-    else if (m.type === 'error') { w.terminate(); show('file'); fileErr(m.code); }
+    else if (m.type === 'error') { recycle(w); show('file'); fileErr(m.code); }
     else if (m.type === 'done') {
-      w.terminate();
+      recycle(w);
       S.example = false; S.cache.clear(); S.stats = { all: m.all, y2026: m.y2026 };
       S.period = '2026'; S.todoKey = null;
       syncToggle();
@@ -139,7 +148,7 @@ function start(files) {
       try { await render(true); } catch { resetResult(); show('file'); fileErr('OTHER'); }
     }
   };
-  w.onerror = () => { w.terminate(); show('file'); fileErr('OTHER'); };
+  w.onerror = () => { w.terminate(); rearm(); show('file'); fileErr('OTHER'); };
   w.postMessage({ type: 'read', files, today: Date.now(), catalog: S.catJson, events: S.events, eras: S.eras, story: S.story });
 }
 
