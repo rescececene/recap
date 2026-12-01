@@ -57,3 +57,24 @@ test('json scanner survives braces and escaped quotes in strings', () => {
 test('bad date skips', () => {
   assert.deepEqual(toActivity({ title: 'Watched x', titleUrl: 'https://www.youtube.com/watch?v=abcdefghijk', time: 'nope' }, 'json'), { skip: 'date' });
 });
+
+const real = [
+  { kind: 'watch', t: kst(2026, 11, 21, 14, 18, 33), id: 'abcdefghijk', title: '영상', ch: '채널', chId: 'UCaaaaaaaaaaaaaaaaaaaaaa', product: 'RESCENE 리센느 굿즈 사진 지갑' },
+  { kind: 'urlonly', t: kst(2026, 11, 29, 21, 26, 15), id: 'hYLSRw6Owdg' },
+  { kind: 'urlonly', t: kst(2026, 10, 7, 23, 56, 52), id: 'hTzrA3TG6NM', product: 'RESCENE 리센느 굿즈 소형 카드 사진 지갑' },
+  { kind: 'tool', t: kst(2026, 11, 14, 1, 59, 35) },
+  { kind: 'post', t: kst(2026, 11, 29, 15, 12, 58), id: 'UgkxVKRKYiyL34lat6MHq6f7g2yo6bpMikUe', title: '글' },
+];
+test('real ko format: product lines, URL-only titles, tool/post rows', () => {
+  const h = runHtml(htmlItems(real, 'ko'));
+  assert.deepEqual(h[0], { kind: 'watch', t: real[0].t, id: 'abcdefghijk', title: '영상', ch: '채널', chId: 'UCaaaaaaaaaaaaaaaaaaaaaa', music: false });
+  assert.deepEqual(h[1], { kind: 'watch', t: real[1].t, id: 'hYLSRw6Owdg', title: '', ch: null, chId: null, music: false });
+  assert.deepEqual(h[2], { kind: 'watch', t: real[2].t, id: 'hTzrA3TG6NM', title: '', ch: null, chId: null, music: false });
+  assert.deepEqual(h[3], { skip: 'other' });
+  assert.deepEqual(h[4], { skip: 'other' });
+  assert.deepEqual(runJson(jsonItems(real)), h);
+});
+test('product line is never taken as a channel name', () => {
+  const [a] = runHtml(htmlItems([{ kind: 'watch', t: kst(2026, 1, 1), id: 'abcdefghijk', title: '제목', product: 'RESCENE 굿즈' }], 'ko'));
+  assert.equal(a.ch, null);
+});

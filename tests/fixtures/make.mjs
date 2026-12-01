@@ -1,4 +1,6 @@
-// Fake Google Takeout YouTube history builders (best-knowledge format; Task 11 corrects it with a real file).
+// Fake Google Takeout YouTube history builders (format verified against a real ko Takeout, Task 11a).
+// Extra kinds: 'urlonly' (video gone: the link text is the URL, no channel), 'tool' (Shorts 제작 도구 사용함),
+// 'post' (community post view). Any spec may carry `product` (the "클릭한 제품:" ad-click lines).
 import { zipSync, strToU8 } from '../../vendor/fflate.js';
 
 const KST_MS = 9 * 3600e3;
@@ -25,6 +27,14 @@ export function jsonItems(specs) {
       o.titleUrl = searchUrl(x);
     } else if (x.kind === 'removed') {
       o.title = 'Watched a video that has been removed';
+    } else if (x.kind === 'tool') {
+      o.title = 'Used Shorts creation tools';
+    } else if (x.kind === 'post') {
+      o.title = `Viewed ${x.id}`;
+      o.titleUrl = `https://www.youtube.com/post/${x.id}`;
+    } else if (x.kind === 'urlonly') {
+      o.title = `Watched ${watchUrl(x)}`;
+      o.titleUrl = watchUrl(x);
     } else {
       o.title = `Watched ${x.title ?? ''}`;
       o.titleUrl = watchUrl(x);
@@ -64,16 +74,24 @@ function htmlItem(x, lang, nnbsp) {
     main = lang === 'ko' ? `${a(searchUrl(x), x.q ?? '')}&nbsp;을(를) 검색했습니다.` : `Searched for&nbsp;${a(searchUrl(x), x.q ?? '')}`;
   } else if (x.kind === 'removed') {
     main = tr.removed;
+  } else if (x.kind === 'tool') {
+    main = 'Shorts 제작 도구 사용함';
+  } else if (x.kind === 'post') {
+    main = `${a(`https://www.youtube.com/post/${x.id}`, x.title ?? x.id)} 목록을 확인함`;
+  } else if (x.kind === 'urlonly') {
+    main = lang === 'ko' ? `${a(watchUrl(x), watchUrl(x))} 을(를) 시청했습니다.` : `Watched&nbsp;${a(watchUrl(x), watchUrl(x))}`;
   } else {
     main = lang === 'ko' ? `${a(watchUrl(x), x.title ?? '')}&nbsp;을(를) 시청했습니다.` : `Watched&nbsp;${a(watchUrl(x), x.title ?? '')}`;
   }
   let cell = main + '<br>';
-  if (x.ch && x.kind !== 'search' && x.kind !== 'removed') {
+  if (x.ch && x.kind !== 'search' && x.kind !== 'removed' && x.kind !== 'urlonly' && x.kind !== 'tool') {
     cell += (x.chId ? a(chanUrl(x), x.ch) : escHtml(x.ch)) + '<br>';
   }
+  if (x.product) cell += `${lang === 'ko' ? '클릭한 제품:' : 'Clicked product:'}<br>• ${escHtml(x.product)}<br>`;
   cell += dateText(x.t, lang, nnbsp);
   const header = isMusic(x) ? 'YouTube Music' : 'YouTube';
   let caption = `<b>${tr.products}</b><br>&emsp;YouTube<br>`;
+  if (lang === 'ko') caption += '<b>이 활동이 기록된 이유</b><br>&emsp;다음 설정이 켜져 있었으므로 이 활동이 내 Google 계정에 저장되었습니다.&nbsp;YouTube 시청 기록.&nbsp;<a href="https://myaccount.google.com/activitycontrols">여기</a>에서 이 설정을 제어할 수 있습니다.';
   if (x.kind === 'ad') caption += `<b>${tr.details}</b><br>&emsp;${tr.ad}<br>`;
   return `<div class="outer-cell mdl-cell mdl-cell--12-col mdl-shadow--2dp"><div class="mdl-grid"><div class="header-cell mdl-cell mdl-cell--12-col"><p class="mdl-typography--title">${header}<br></p></div><div class="content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1">${cell}</div><div class="content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1 mdl-typography--text-right"></div><div class="content-cell mdl-cell mdl-cell--12-col mdl-typography--caption">${caption}</div></div></div>`;
 }

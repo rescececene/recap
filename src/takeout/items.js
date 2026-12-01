@@ -129,7 +129,10 @@ export function toActivity(item, fmt) {
     return { kind: 'search', t, q: decodeQuery(SEARCH.exec(links[sIdx].href)[1]) };
   }
   if (wIdx < 0) {
-    if (links.length === 0 && (fmt === 'html' || /removed|삭제/.test(item.title || ''))) return { skip: 'removed' };
+    // Real ko Takeout: deleted videos still carry a watch link (text = the URL), so 'removed' only
+    // covers the old text-only wording; rows like "Shorts 제작 도구 사용함" are 'other'.
+    const text = fmt === 'json' ? String(item.title || '') : lines.join(' ');
+    if (links.length === 0 && /removed|삭제된/.test(text)) return { skip: 'removed' };
     return { skip: 'other' };
   }
   const id = WATCH.exec(links[wIdx].href)[1];
@@ -143,8 +146,12 @@ export function toActivity(item, fmt) {
     if (cl) { ch = cl.text || null; chId = CHAN.exec(cl.href)[1]; }
     else {
       const di = lines.findIndex((x) => x === item.dateText);
-      if (di > 0 && !lines[di - 1].includes(title)) ch = lines[di - 1];
+      const prev = di > 0 ? lines[di - 1] : '';
+      // "클릭한 제품:" / "• product" lines sit between the title and the date in real data: never a channel.
+      if (prev && !prev.includes(title) && !/^[•·]|^(클릭한 제품|Clicked product)/.test(prev)) ch = prev;
     }
   }
+  // A deleted/private video's link text is just its URL: no real title.
+  if (/^https?:\/\//.test(title)) title = '';
   return { kind: 'watch', t, id, title, ch, chId, music };
 }
