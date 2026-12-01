@@ -15,6 +15,14 @@ test('loadCatalog structures', () => {
   assert.equal(mv.views, 5000000); assert.equal(mv.official, true);
   assert.equal(cat.byId.get('VIDEO000001').official, false);
   assert.equal(cat.comebacks.length, 1);
+  assert.deepEqual(mv, { id: 'MVxxxxxxxxx', title: 'Love Attack', pub: 1700000000000, dur: 200, kind: 'mv', ls: null, le: null, slot: 0, big: false, views: 5000000, official: true });
+  const live = cat.byId.get('LIVE0000001');
+  assert.equal(live.ls, 1720000000000); assert.equal(live.le, 1720003600000); assert.equal(live.big, true);
+  assert.equal(cat.byId.get('PREM0000001').ls, 1730000000000); assert.equal(cat.byId.get('PREM0000001').le, null);
+  assert.deepEqual(cat.lives.map((x) => x.id), ['LIVE0000001']);
+  assert.equal(cat.byId.get('SHORT000001').t, undefined);
+  assert.deepEqual(cat.comebacks[0], { date: '2025-03-10', t: Date.UTC(2025, 2, 10) - 9 * 3600e3, title: '컴백', id: 'MVxxxxxxxxx' });
+  assert.equal(cat.sprite.cols, 20);
 });
 
 test('isRescene', () => {
