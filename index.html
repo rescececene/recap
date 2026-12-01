@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>'26년 너튜브 결산(리센느편)</title>
+<meta name="description" content="내 유튜브 기록으로 그리는 리센느 지도 · 기록은 서버에 안 올라가요">
+<meta property="og:title" content="'26년 너튜브 결산(리센느편)">
+<meta property="og:description" content="내 유튜브 기록으로 그리는 리센느 지도 · 기록은 서버에 안 올라가요">
+<meta property="og:image" content="https://rescececene.github.io/recap/og.jpg">
+<meta property="og:url" content="https://rescececene.github.io/recap/">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b1310">
+<link rel="stylesheet" href="style.css?v=20261201c">
+</head>
+<body>
+<div id="inapp" class="inapp" hidden></div>
+
+<main>
+<!-- 1 첫 화면 -->
+<section id="s-home" class="screen bgd" data-bg="hero">
+  <div class="top"><span class="wm">리센느 <b>·</b> 2026</span><span class="wm">너튜브 결산</span></div>
+  <div class="grow"></div>
+  <div class="body">
+    <p class="eyebrow">26년 너튜브 결산 — 리센느편</p>
+    <h1>올해 내가 걸은<br>리센느 지도</h1>
+    <p class="sub">내 시청 기록이 긴 지도 한 장이 돼요.</p>
+  </div>
+  <div class="foot">
+    <button class="btn p" id="go-guide" type="button">내 지도 만들기</button>
+    <div class="links">
+      <button class="link" id="go-file0" type="button">파일이 이미 있어요</button>
+      <button class="link" id="go-example" type="button">예시 보기</button>
+    </div>
+    <p class="note"><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="6" width="9" height="6.5" rx="1.5"/><path d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>기록은 서버에 안 올라가요</p>
+  </div>
+</section>
+
+<!-- 2 받는 법 -->
+<section id="s-guide" class="screen bgd bgd-top" data-bg="geoje" hidden>
+  <div class="top">
+    <button class="back" data-go="home" type="button" aria-label="뒤로"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="prog" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+  </div>
+  <div class="body head">
+    <p class="eyebrow">받는 법</p>
+    <h2>구글에서<br>시청 기록 받기</h2>
+    <p class="sub">세 번이면 끝나요.</p>
+  </div>
+  <ol class="steps">
+    <li><i class="nd">1</i><div class="card">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14"/><path d="M6 20h28M20 6c5 4.5 5 23.5 0 28M20 6c-5 4.5-5 23.5 0 28"/><circle class="a" cx="30" cy="10" r="3"/></svg>
+      <div><b>구글 테이크아웃 열기</b><span>takeout.google.com</span></div></div></li>
+    <li><i class="nd">2</i><div class="card">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="9" width="30" height="22" rx="6"/><path class="a" d="M17 15.5l8 4.5-8 4.5z"/></svg>
+      <div><b>YouTube 하나만 고르기</b><span>그중 '기록'만 남겨요</span></div></div></li>
+    <li><i class="nd">3</i><div class="card">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 5h13l7 7v23H11z"/><path d="M24 5v7h7"/><path class="a" d="M21 17v10M16.5 23l4.5 4.5 4.5-4.5"/></svg>
+      <div><b>zip 내려받기</b><span>메일로 링크가 와요</span></div></div></li>
+  </ol>
+  <details class="faq">
+    <summary>자주 묻는 것</summary>
+    <details><summary>메일이 안 와요</summary><p>스팸함과 '프로모션' 탭을 먼저 봐요. 테이크아웃의 '내보내기 관리'에서 상태도 볼 수 있어요. 몇 분에서 며칠까지 걸릴 수 있어요.</p></details>
+    <details><summary>파일이 너무 커요</summary><p>'기록' 말고 다른 것도 같이 골랐을 거예요. 2번을 다시 해서 '기록'만 남기고 새로 만들어요.</p></details>
+    <details><summary>zip을 못 찾겠어요</summary><p>파일 이름에 'takeout'이 들어 있어요. 아이폰 '파일' 앱이나 안드로이드 '내 파일'에서 검색해 보세요. 001, 002로 나뉘었으면 하나씩 넣어 봐요.</p></details>
+    <details><summary>기록이 짧아요</summary><p>시청 기록을 일시중지했거나 자동 삭제를 켜 두었다면 그만큼은 기록에 없어요.</p></details>
+    <details><summary>학교·회사 계정이에요</summary><p>관리자가 내보내기를 막아 둘 수 있어요. 개인 계정으로 해 보세요.</p></details>
+    <details><summary>링크가 만료됐어요</summary><p>약 7일 뒤 만료돼요. '내보내기 생성'부터 다시 해요.</p></details>
+    <details><summary>내 기록이 서버로 가나요?</summary><p>아니요. 파일은 내 폰 안에서만 처리돼요. 비행기 모드로 해도 돼요.</p></details>
+  </details>
+  <div class="foot">
+    <a class="btn p" id="takeout" href="https://takeout.google.com/settings/takeout/custom/youtube" target="_blank" rel="noopener">테이크아웃 열기</a>
+    <div class="links"><button class="link" id="go-file" type="button">파일이 이미 있어요</button></div>
+  </div>
+</section>
+
+<!-- 3 파일 넣기 -->
+<section id="s-file" class="screen" hidden>
+  <div class="top">
+    <button class="back" data-go="guide" type="button" aria-label="뒤로"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="prog" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div>
+  </div>
+  <div class="body head">
+    <p class="eyebrow">파일 넣기</p>
+    <h2>받은 zip을<br>넣어 주세요</h2>
+    <p class="sub">압축은 안 풀어도 돼요.</p>
+  </div>
+  <label class="drop" for="file-in">
+    <i class="m" data-bg="seoul"></i>
+    <span class="in">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><path d="M8 16a4 4 0 0 1 4-4h10l4 5h14a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z"/><path class="a" d="M26 37V25M21 29.5l5-5 5 5"/></svg>
+      <b>여기를 눌러 파일 고르기</b>
+      <span class="pill">파일 고르기</span>
+    </span>
+  </label>
+  <input id="file-in" type="file" accept=".zip,.json,.html" multiple hidden>
+  <p class="error" id="file-err" role="alert" hidden></p>
+  <div class="grow"></div>
+  <p class="note"><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="6" width="9" height="6.5" rx="1.5"/><path d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>이 폰 안에서만 읽어요 · 비행기 모드도 돼요</p>
+</section>
+
+<!-- 4 만드는 중 -->
+<section id="s-work" class="screen bgd" data-bg="osaka" hidden>
+  <svg class="routebg" viewBox="0 0 390 844" preserveAspectRatio="none" aria-hidden="true"><path d="M300 -10C300 80 210 90 220 170s120 60 110 150-150 80-190 150-60 60-90 90"/></svg>
+  <div class="top"><span class="wm">리센느 <b>·</b> 2026</span><span class="wm" id="work-n">1 / 4</span></div>
+  <div class="body work">
+    <p class="eyebrow" id="work-step">기록 읽는 중</p>
+    <div class="big"><span id="work-pct">0</span><sup>%</sup></div>
+    <h2 class="h2s">걸어온 길을<br>지도에 옮기고 있어요</h2>
+    <p class="sub">화면을 켜 둔 채로 잠깐만 기다려 주세요.</p>
+    <p class="eta" id="work-eta">남은 시간 계산 중</p>
+  </div>
+  <div class="route" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="route">
+    <div class="ln"><i id="bar-i"></i><u></u><u></u><u></u><u></u></div>
+    <div class="lb"><span>기록 읽기</span><span>영상 찾기</span><span>길 그리기</span><span>마무리</span></div>
+  </div>
+  <div class="foot"><button class="link" id="cancel" type="button">그만두기</button></div>
+</section>
+
+<!-- 5 결과 -->
+<section id="s-result" class="screen" hidden>
+  <div class="top"><span class="wm" id="res-wm">리센느 <b>·</b> 2026</span><button class="link tiny" id="again" type="button">다른 파일 넣기</button></div>
+  <div class="body head">
+    <p class="exnote" id="ex-note" hidden>예시예요. 내 기록은 아니에요.</p>
+    <h2>내 지도가 나왔어요</h2>
+    <p class="sub" id="res-lead"></p>
+  </div>
+
+  <div class="seg toggle" role="group" aria-label="기간">
+    <button type="button" data-period="2026" class="on" aria-pressed="true">2026</button>
+    <button type="button" data-period="all" aria-pressed="false">입덕부터 전체</button>
+  </div>
+
+  <div class="imgbox" id="imgbox">
+    <div class="busy" id="busy" hidden><span id="busy-t">그리는 중</span></div>
+    <img id="out" alt="결산 그림">
+    <div class="fadeb" aria-hidden="true"></div>
+    <button class="cap" id="expand" type="button"><b>눌러서 끝까지 보기</b><span>긴 그림 1장</span></button>
+  </div>
+
+  <div class="acts">
+    <button class="btn p" id="save" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>그림 저장</button>
+    <button class="btn o" id="share" type="button" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 11.5v-9M5.5 5.5L9 2l3.5 3.5M3.5 9.5v5.5h11V9.5"/></svg>공유</button>
+  </div>
+  <p class="error" id="res-err" role="alert" hidden></p>
+  <p class="warn" id="over" hidden>그림이 너무 커서 저장이 안 될 수 있어요.</p>
+  <p class="hint">저장이 안 되면 그림을 길게 눌러 저장하세요. 갤에 글 쓸 때 이 그림 한 장만 올리면 돼요.</p>
+
+  <div id="todo" class="todo" hidden>
+    <div class="lh"><h3>도장깨기</h3><span id="todo-lead"></span></div>
+    <ul id="todo-list"></ul>
+    <button class="btn o" id="todo-more" type="button">더 보기</button>
+  </div>
+</section>
+</main>
+
+<script type="module" src="app.js?v=20261201c"></script>
+</body>
+</html>

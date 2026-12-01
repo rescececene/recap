@@ -92,3 +92,11 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
 ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Noto Sans KR (UI font)
+
+`vendor/fonts/ui/NotoSansKR-subset.woff2` is a subset (ASCII + KS X 1001 Hangul + the page's own characters) of the variable font Noto Sans KR, made by `tools/make_ui_assets.py`.
+
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Noto is a trademark of Google LLC.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The Font Software may be used, studied, modified and redistributed freely as long as it is not sold by itself; any derivative must keep this copyright notice and license, and must not use the Reserved Font Name.
