@@ -74,6 +74,87 @@ class T(unittest.TestCase):
             self.assertEqual(bs.merge_into_data(d), (1, 1))
             self.assertEqual(bs.merge_into_data(d), (0, 0))
 
+    SERIES = [{"name": "s", "playlist": "PL1", "channel": "UC1", "channelTitle": "ch", "ids": ["e1", "e2", "e3", "e4"],
+               "episodes": [{"id": "e1", "title": "t1", "publishedAt": "2026-01-01T15:30:00Z", "views": 11},
+                            {"id": "e2", "title": "t2", "publishedAt": "2026-01-16T09:00:00Z", "views": 22},
+                            {"id": "e3", "title": "t3", "publishedAt": "2026-03-27T09:00:00Z", "views": 33},
+                            {"id": "e4", "title": "t4", "publishedAt": "2026-04-01T09:00:00Z", "views": 44}]}]
+
+    def test_series_merge_relv_idempotent_skips(self):
+        cat = {"videos": [{"id": "e1"}], "rel": ["e2", "z"], "relV": [5, 7], "nofeat": ["e3"]}
+        self.assertEqual(bs.merge_series(cat, self.SERIES), 1)
+        self.assertEqual(cat["rel"], ["e2", "e4", "z"])
+        self.assertEqual(cat["relV"], [5, 44, 7])
+        self.assertEqual(bs.merge_series(cat, self.SERIES), 0)
+        self.assertNotIn("e3", cat["rel"])
+
+    def test_series_markers_added_once_sorted(self):
+        story = [mk("2025-12-01", "meme", "a", "n"), mk("2026-02-05", "channel", "b", "n"),
+                 mk("2026-04-08", "comeback", "c", "n")]
+        marks = [{"date": "2026-03-27", "kind": "variety", "title": "m2", "note": "n2", "ids": ["e3"]},
+                 {"date": "2026-01-02", "kind": "variety", "title": "m1", "note": "n1", "ids": ["e1", "e2"]},
+                 {"date": "2026-05-01", "kind": "variety", "title": "gone", "note": "n", "ids": ["nope"]}]
+        added = bs.add_series_markers(story, self.SERIES, marks)
+        self.assertEqual(len(added), 2)
+        self.assertEqual([m["date"] for m in story],
+                         ["2025-12-01", "2026-01-02", "2026-02-05", "2026-03-27", "2026-04-08"])
+        self.assertEqual(story[1]["videos"][0],
+                         {"id": "e1", "title": "t1", "channel": "ch", "published": "2026-01-02", "views": 11})
+        self.assertEqual(set(story[1]), set(story[0]) - {"source"})
+        self.assertEqual(bs.add_series_markers(story, self.SERIES, marks), [])
+        self.assertEqual(len(story), 5)
+
+    def test_fetch_series_units_and_order(self):
+        calls = []
+
+        def api(path, key, **kw):
+            calls.append(path)
+            if path == "playlistItems":
+                return {"items": [{"contentDetails": {"videoId": v}} for v in ("b", "a", "x")]}
+            return {"items": [
+                {"id": "b", "snippet": {"channelId": "UC1", "channelTitle": "ch", "title": "B",
+                                        "publishedAt": "2026-02-01T00:00:00Z"}, "statistics": {"viewCount": "7"}},
+                {"id": "a", "snippet": {"channelId": "UC1", "channelTitle": "ch", "title": "A",
+                                        "publishedAt": "2026-01-01T00:00:00Z"}, "statistics": {"viewCount": "5"}},
+                {"id": "x", "snippet": {"channelId": "OTHER", "channelTitle": "o", "title": "X",
+                                        "publishedAt": "2026-01-05T00:00:00Z"}, "statistics": {}}]}
+        series, units = bs.fetch_series([{"name": "s", "playlist": "PL1", "channel": "UC1"}], "k", api)
+        self.assertEqual((units, calls), (2, ["playlistItems", "videos"]))
+        self.assertEqual(series[0]["ids"], ["a", "b"])
+        self.assertEqual(series[0]["episodes"][1]["views"], 7)
+
+    def test_merge_into_data_with_series(self):
+        with tempfile.TemporaryDirectory() as d:
+            for n, o in (("story", []), ("catalog", {"videos": [], "rel": [], "relV": [], "nofeat": ["e3"]}),
+                         ("events", []), ("series", self.SERIES)):
+                with open(os.path.join(d, n + ".json"), "w", encoding="utf-8") as f:
+                    json.dump(o, f)
+            self.assertEqual(bs.merge_into_data(d), (3, 0))
+            self.assertEqual(bs.merge_into_data(d), (0, 0))
+
+    def test_committed_data_series_and_markers(self):
+        def load(n):
+            with open(os.path.join(bs.DATA, n), encoding="utf-8") as f:
+                return json.load(f)
+        story, cat, series = load("story.json"), load("catalog.json"), load("series.json")
+        self.assertEqual([(m["date"], m["kind"]) for m in story], sorted((m["date"], m["kind"]) for m in story))
+        by = {m["title"]: m for m in story}
+        for k in bs.SERIES_MARKERS:
+            m = by[k["title"]]
+            self.assertEqual((m["date"], m["kind"], m["note"]), (k["date"], k["kind"], k["note"]))
+            self.assertEqual([v["id"] for v in m["videos"]], k["ids"])
+            for i in k["ids"]:
+                self.assertTrue(os.path.isfile(os.path.join(bs.DATA, "thumbs", "story", i + ".jpg")))
+        self.assertLessEqual(bs.thumbs_total(os.path.join(bs.DATA, "thumbs", "story")), bs.THUMB_BUDGET)
+        s = series[0]
+        self.assertEqual((s["name"], s["playlist"], len(s["ids"])), ("나의 연수 아저씨", bs.SERIES[0]["playlist"], 25))
+        self.assertEqual(s["ids"], [e["id"] for e in s["episodes"]])
+        ok = {v["id"] for v in cat["videos"]} | set(cat["rel"])
+        nofeat = set(cat["nofeat"])
+        self.assertEqual(len(cat["rel"]), len(cat["relV"]))
+        for i in s["ids"]:
+            self.assertTrue(i in ok or i in nofeat, i)
+
     def test_thumbs_budget(self):
         from PIL import Image
         import random
