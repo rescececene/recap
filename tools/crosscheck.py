@@ -79,8 +79,13 @@ def compute(ws, year):
             e[0] += is_rescene(w)
     user = {k for k, (s, t) in st.items() if s >= 3 and s / t >= 0.5}
 
+    def month_free(title):  # Ruling S: MAY next to a number or after OF/IN is the month
+        t = re.sub(r'\bMAY(?=\s*\d)', ' ', title)
+        t = re.sub(r'(\d\s*)MAY\b', r'\1 ', t)
+        return re.sub(r'(\b(?:of|in)\s+)MAY\b', r'\1 ', t, flags=re.I)
+
     def counts(w):
-        return is_rescene(w) or ((w['chId'] or w['ch'] or None) in user and len(members(w['title'])) == 1)
+        return is_rescene(w) or ((w['chId'] or w['ch'] or None) in user and len(members(month_free(w['title']))) == 1)
     R = [w for w in yt if counts(w) and (year is None or w['t'].year == year)]
     g = Counter(w['id'] for w in R if w['id'] not in NOFEAT)
     top3 = [c for _, c in sorted(g.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]

@@ -424,7 +424,7 @@ def merge_topics(old, new):
 
 
 def main():
-    ap =argparse.ArgumentParser()
+    ap = argparse.ArgumentParser()
     ap.add_argument("--topic", action="append", default=[], help="Topic channel id(s) (UC...)")
     ap.add_argument("--tracker", default=None)
     ap.add_argument("--offline", action="store_true",

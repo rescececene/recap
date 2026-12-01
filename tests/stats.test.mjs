@@ -402,11 +402,11 @@ test('inferred user RESCENE channels (Ruling R): single-member titles on mostly-
   const strict = (n, off = 1) => rep(n, (i) => f(`S${off}${i}`, kst(2026, 5, off + i, 10), `RESCENE 영상 ${i}`));
   const singles = [f('X1', kst(2026, 5, 20), '제나가 의리녀인 이유'), f('X2', kst(2026, 5, 21), '미나미 일상')];
   const s = run([...strict(3), ...singles]);
-  assert.equal(s.resceneCount, 5); assert.deepEqual(s.inferred, { channels: 1, watches: 2 });
+  assert.equal(s.resceneCount, 5); assert.deepEqual(s.inferred, { channels: 1, watchesAll: 2 });
   assert.equal(run([...strict(2), ...singles]).resceneCount, 2);
-  assert.deepEqual(run([...strict(2), ...singles]).inferred, { channels: 0, watches: 0 });
-  const noise = rep(7, (i) => f(`N${i}`, kst(2026, 6, 1 + i), 'misc'));
-  assert.equal(run([...strict(3), ...noise, ...singles]).resceneCount, 3); // 3/12 < 0.5
+  assert.deepEqual(run([...strict(2), ...singles]).inferred, { channels: 0, watchesAll: 0 });
+  const noise = rep(5, (i) => f(`N${i}`, kst(2026, 6, 1 + i), 'misc'));
+  assert.equal(run([...strict(3), ...noise, ...singles]).resceneCount, 3); // 3 of exactly 10 < 0.5
   assert.equal(run([...strict(3), ...rep(2, (i) => f(`N${i}`, kst(2026, 6, 1 + i), 'misc')), singles[0]]).resceneCount, 4); // exactly 3/6 = 0.5 counts
 });
 
@@ -418,7 +418,7 @@ test('inferred: Music never counts, Best of May never counts, other channels and
     f('OT', kst(2026, 5, 12), '제나 일상', 'UCother'),
     f('OK', kst(2026, 5, 13), '제나 일상')];
   const s = run(base);
-  assert.equal(s.resceneCount, 4); assert.equal(s.inferred.watches, 1);
+  assert.equal(s.resceneCount, 4); assert.equal(s.inferred.watchesAll, 1);
   assert.deepEqual(run([...base].reverse()), s);
   // Music plays do not help a channel reach the strict threshold
   const m = rep(3, (i) => ({ ...f(`M${i}`, kst(2026, 5, 1 + i), 'RESCENE x', 'UCmus'), music: true }));
@@ -426,4 +426,24 @@ test('inferred: Music never counts, Best of May never counts, other channels and
   // channel name used when chId is missing
   const n = (id, t, title) => ({ t, id, title, ch: 'NameOnly', chId: null, music: false });
   assert.equal(run([...rep(3, (i) => n(`S${i}`, kst(2026, 5, 1 + i), `RESCENE ${i}`)), n('Q', kst(2026, 5, 9), '리브 일상')]).resceneCount, 4);
+});
+
+test('inferred: month MAY is not the member (Ruling S); real MAY still counts', () => {
+  const f = (id, t, title) => ({ t, id, title, ch: 'Fan', chId: 'UCfan', music: false });
+  const base = rep(3, (i) => f(`S${i}`, kst(2026, 5, 1 + i), `RESCENE ${i}`));
+  const n = (title) => run([...base, f('X', kst(2026, 5, 20), title)]).resceneCount;
+  assert.equal(n('BEST OF MAY'), 3);
+  assert.equal(n('MAY 2026 highlights'), 3);
+  assert.equal(n('2026 MAY recap'), 3);
+  assert.equal(n('in MAY'), 3);
+  assert.equal(n('Best of May'), 3);
+  assert.equal(n('MAY fancam'), 4);
+});
+
+test('inferred titles may be featured (top3) unless nofeat', () => {
+  const f = (id, t, title) => ({ t, id, title, ch: 'Fan', chId: 'UCfan', music: false });
+  const w = [...rep(8, (i) => f(`S${i}`, kst(2026, 5, 1 + i), `RESCENE ${i}`)), ...rep(4, (i) => f('INF', kst(2026, 5, 10 + i), '제나가 의리녀인 이유')), ...rep(3, (i) => f('NF', kst(2026, 5, 20 + i), '리브 일상'))];
+  const s = run(w, {}, mkCat({ nofeat: ['NF'] }));
+  assert.equal(s.resceneCount, 15);
+  assert.deepEqual(s.top3.map((x) => x.id), ['INF', 'S0', 'S1']);
 });

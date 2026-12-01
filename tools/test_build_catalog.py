@@ -201,6 +201,30 @@ class TTopics(unittest.TestCase):
         self.assertEqual(bc.merge_topics(["UCa"], ["UCb", "UCa"]), ["UCa", "UCb"])
         self.assertEqual(bc.merge_topics(["UCa"], []), ["UCa"])
 
+    def test_offline_main_keeps_old_and_adds_new_topic(self):
+        import contextlib, io, json
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "thumbs"))
+            old = {"v": 1, "built": "2026-01-01T00:00:00+09:00", "channelId": bc.OFFICIAL, "topicIds": ["UCold"],
+                   "chans": [bc.OFFICIAL, "UCfan"], "videos": [], "comebacks": [],
+                   "sprite": {"w": 128, "h": 72, "cols": 20, "per": 400, "files": []}}
+            with open(os.path.join(d, "catalog.json"), "w", encoding="utf-8") as f:
+                json.dump(old, f)
+            with open(os.path.join(d, "events.json"), "w", encoding="utf-8") as f:
+                json.dump([{"date": "2024-01-01", "kind": "channel", "title": "x", "id": "", "confirmed": True}], f)
+            saved = (bc.DATA, bc.newest_tracker_db, sys.argv)
+            try:
+                bc.DATA, bc.newest_tracker_db = d, (lambda: None)
+                sys.argv = ["build_catalog.py", "--offline", "--topic", "UCnew", "--topic", "UCold"]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    bc.main()
+            finally:
+                bc.DATA, bc.newest_tracker_db, sys.argv = saved
+            with open(os.path.join(d, "catalog.json"), encoding="utf-8") as f:
+                out = json.load(f)
+            self.assertEqual(out["topicIds"], ["UCold", "UCnew"])
+            self.assertEqual(out["chans"], [bc.OFFICIAL, "UCfan"])
+
 
 if __name__ == "__main__":
     unittest.main()

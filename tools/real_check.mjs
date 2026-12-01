@@ -7,7 +7,7 @@ import { readTakeout } from '../src/takeout/read.js';
 import { parseTakeoutDate } from '../src/takeout/dates.js';
 import { loadCatalog } from '../src/catalog.js';
 import { isRescene, isResceneMusic, membersIn } from '../src/classify.js';
-import { computeStats, inferUserChannels } from '../src/stats.js';
+import { computeStats, inferUserChannels, inferredMembers } from '../src/stats.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const zip = process.argv[2];
@@ -50,7 +50,7 @@ for (const period of ['2026', 'all']) {
 
 const yt = data.watches.filter((w) => !w.music);
 const userCh = inferUserChannels(yt, cat);
-const inferredW = yt.filter((w) => !isRescene(w, cat) && userCh.has(w.chId || w.ch || null) && membersIn(w.title).length === 1);
+const inferredW = yt.filter((w) => !isRescene(w, cat) && userCh.has(w.chId || w.ch || null) && inferredMembers(w.title).length === 1);
 const inferredSet = new Set(inferredW);
 const R = yt.filter((w) => isRescene(w, cat) || inferredSet.has(w));
 const Rset = new Set(R);

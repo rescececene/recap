@@ -15,6 +15,15 @@ export const TREND_MONTHS_MIN = 3;
 /** Entries of a Map keyed by id with {count,...}: sort count desc, then id asc. */
 const byCountThenId = (a, b) => b.count - a.count || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** Ruling S: for inference only, an English MAY that reads as the month (next to a number, or after OF/IN) is not the member. */
+export function inferredMembers(title) {
+  const t = String(title ?? '')
+    .replace(/\bMAY(?=\s*\d)/g, ' ')
+    .replace(/(?<=\d\s*)MAY\b/g, ' ')
+    .replace(/(?<=\b(?:of|in)\s+)MAY\b/gi, ' ');
+  return membersIn(t);
+}
+
 const chanKey = (w) => w.chId || w.ch || null;
 
 /** Ruling R: channels where >= 3 watches are strictly RESCENE and strict/total >= 0.5 (non-Music, whole record). */
@@ -41,12 +50,8 @@ export function computeStats(data, cat, opts) {
   const inP = (t) => t >= p0 && t < p1;
   const yt = all.filter((w) => !w.music);
   const userCh = inferUserChannels(yt, cat);
-  let inferredN = 0;
-  const Rall = yt.filter((w) => {
-    if (isRescene(w, cat)) return true;
-    if (userCh.has(chanKey(w)) && membersIn(w.title).length === 1) { inferredN++; return true; }
-    return false;
-  });
+  const inferredSet = new Set(yt.filter((w) => userCh.has(chanKey(w)) && inferredMembers(w.title).length === 1 && !isRescene(w, cat)));
+  const Rall = yt.filter((w) => isRescene(w, cat) || inferredSet.has(w));
   const R = Rall.filter((w) => inP(w.t));
   const Y = yt.filter((w) => inP(w.t));
   const fe = (id) => canFeature(id, cat);
@@ -206,7 +211,7 @@ export function computeStats(data, cat, opts) {
   const ctx = { opts, first, cat, all, yt, Rall, R, Y, inP, p0, p1, today, events, period, fe, titleOf, group, byCountThenId, firstWatch: Rall[0] ?? null, searches };
   return {
     period,
-    inferred: { channels: userCh.size, watches: inferredN },
+    inferred: { channels: userCh.size, watchesAll: inferredSet.size },
     first, daysSinceFirst,
     resceneCount, ytCount, share: ytCount ? resceneCount / ytCount : 0, little: resceneCount < LITTLE_MIN,
     lengthHours: hits.length ? hits.reduce((s, v) => s + v.dur, 0) / 3600 : null,
