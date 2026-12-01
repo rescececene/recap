@@ -61,10 +61,10 @@ export function computeMore(ctx) {
   const { eras = [], story = [] } = ctx.opts;
   const { cat, all, yt, Rall, R, Y, inP, p0, today, events, fe, titleOf, group, firstWatch, searches } = ctx;
 
-  // entryPath: kind of the very first RESCENE watch
+  // entryPath: kind of the first RESCENE watch that is shown as the start (the same watch as `first`, never a non-featurable one)
   let entryPath = null;
-  if (firstWatch) {
-    const w = firstWatch;
+  if (ctx.firstFeWatch) {
+    const w = ctx.firstFeWatch;
     const v = cat.byId.get(w.id);
     const title = titleOf(w);
     entryPath = v?.kind === 'short' || /#shorts/i.test(title) ? 'short'
@@ -204,11 +204,21 @@ export function computeMore(ctx) {
   let thatDay = [];
   if (ctx.first && Number.isFinite(today)) {
     const d0 = ctx.first.date, d1 = dateStr(today);
+    // The whole record is bucketed by KST day once (built on the first marker that needs it), so each marker is a lookup, not a scan of every watch.
+    let byDay = null;
+    const watchesOn = (date) => {
+      if (!byDay) {
+        byDay = new Map();
+        for (const w of yt) { const n = dayNum(w.t); const a = byDay.get(n); if (a) a.push(w); else byDay.set(n, [w]); }
+      }
+      const n = dayNumOfStr(date);
+      return Number.isFinite(n) && dayStr(n) === date ? byDay.get(n) ?? [] : [];
+    };
     for (const m of [...story].sort((a, b) => asc(a.date, b.date))) {
       const mt = dayStart(m.date);
       if (m.date < d0 || m.date > d1 || !inP(mt)) continue;
       const ids = new Set((m.videos ?? []).map((x) => x.id));
-      const sameDay = yt.filter((w) => dateStr(w.t) === m.date);
+      const sameDay = watchesOn(m.date);
       const saw = sameDay.find((w) => ids.has(w.id));
       thatDay.push({ date: m.date, title: m.title, kind: m.kind, count: sameDay.filter((w) => rSet.has(w)).length, sawVideo: !!saw, sawAt: saw ? clockStr(saw.t) : null });
     }
@@ -253,9 +263,11 @@ export function computeMore(ctx) {
     const from = Math.max(dayNum(firstT), Number.isFinite(p0) ? dayNum(p0) : -Infinity);
     const to = dayNum(today);
     const set = new Set();
+    // events.json stores each birthday with this year's date, but it recurs every year since the debut (2024), so it starts there, not at its own year.
+    const debutYear = Number((events.find((e) => e.kind === 'debut')?.date ?? '2024').slice(0, 4)) || 2024;
     for (const e of events) {
       if (e.kind !== 'debut' && e.kind !== 'birthday') continue;
-      const ey = Number(e.date.slice(0, 4));
+      const ey = e.kind === 'birthday' ? debutYear : Number(e.date.slice(0, 4));
       for (let y = Math.max(ey, new Date(from * DAY_MS).getUTCFullYear()); y <= new Date(to * DAY_MS).getUTCFullYear(); y++) {
         const s = `${y}-${e.date.slice(5)}`;
         const n = dayNumOfStr(s);

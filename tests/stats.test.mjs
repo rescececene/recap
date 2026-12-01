@@ -447,3 +447,61 @@ test('inferred titles may be featured (top3) unless nofeat', () => {
   assert.equal(s.resceneCount, 15);
   assert.deepEqual(s.top3.map((x) => x.id), ['INF', 'S0', 'S1']);
 });
+
+test('anniv (final review I4): birthdays stored with this year\'s date also count in earlier years of the record', () => {
+  const events = [{ date: '2024-03-26', kind: 'debut', title: 'd', id: 'x', confirmed: false }, { date: '2026-05-25', kind: 'birthday', title: 'b1', id: null, confirmed: true }, { date: '2026-08-19', kind: 'birthday', title: 'b2', id: null, confirmed: true }];
+  // watched on every debut day and birthday of 2025 and 2026 (12 days of 2025-2026; today is 2026-12-01)
+  const days = [[2025, 3, 26], [2025, 5, 25], [2025, 8, 19], [2026, 3, 26], [2026, 5, 25], [2026, 8, 19]];
+  const w = [r('A', kst(2025, 1, 5)), ...days.map(([y, m, d], i) => r(`D${i}`, kst(y, m, d, 12)))];
+  assert.deepEqual(run(w, { events }).anniv, { attended: 6, total: 6 });
+  assert.deepEqual(run(w, { period: '2026', events }).anniv, { attended: 3, total: 3 });
+  // missing the two 2025 birthdays shows up as 4 / 6, not a flattering 4 / 4
+  const miss = w.filter((x) => !['D1', 'D2'].includes(x.id));
+  assert.deepEqual(run(miss, { events }).anniv, { attended: 4, total: 6 });
+});
+
+test('thatDay (final review I2): day buckets agree with a brute-force scan, and many markers stay cheap on a big record', () => {
+  const story = [];
+  for (let i = 0; i < 71; i++) story.push({ date: new Date(Date.UTC(2025, 0, 1) + i * 9 * 86400000).toISOString().slice(0, 10), title: `m${i}`, kind: 'comeback', videos: i % 3 ? [{ id: `X${i % 5}` }] : [] });
+  const t0 = kst(2025, 1, 1, 0, 0);
+  const mk = (n) => rep(n, (i) => (i % 4 ? r(`X${i % 5}`, t0 + ((i * 7919) % (660 * 86400000)) + (i % 86400) * 1000) : other(`O${i % 9}`, t0 + ((i * 104729) % (660 * 86400000)))));
+  const w = mk(2000).sort((a, b) => a.t - b.t);
+  const s = run(w, { story });
+  const day = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+  const ref = story.filter((m) => m.date >= day(w[0].t) && m.date <= day(TODAY)).map((m) => {
+    const ids = new Set(m.videos.map((x) => x.id));
+    const same = w.filter((x) => day(x.t) === m.date);
+    const saw = same.find((x) => ids.has(x.id));
+    return { date: m.date, title: m.title, count: same.filter((x) => x.id.startsWith('X')).length, sawVideo: !!saw };
+  });
+  assert.ok(ref.length > 30 && ref.some((x) => x.count > 0));
+  assert.deepEqual(s.thatDay.map((x) => ({ date: x.date, title: x.title, count: x.count, sawVideo: x.sawVideo })), ref);
+  const big = mk(150000).sort((a, b) => a.t - b.t);
+  const time = (o) => { const t = process.hrtime.bigint(); run(big, o); return Number(process.hrtime.bigint() - t) / 1e6; };
+  time({});
+  const base = time({}), withStory = time({ story });
+  assert.ok(withStory - base < 1500, `71 story markers add ${(withStory - base).toFixed(0)} ms on 150k watches (base ${base.toFixed(0)} ms)`);
+});
+
+test('entryPath (M4c): describes the same watch as `first`, which is never a non-featurable one', () => {
+  const cat = mkCat({ videos: [V('SH', { kind: 'short' }), V('MV', { kind: 'mv' })], nofeat: ['SH'] });
+  const s = run([r('SH', kst(2026, 5, 1)), r('MV', kst(2026, 5, 2))], {}, cat);
+  assert.equal(s.first.id, 'MV');
+  assert.equal(s.entryPath, 'mv');
+});
+
+test('peak (M13): the release of the peak day is an official upload', () => {
+  const cat = mkCat({ videos: [V('FAN', { kind: 'mv', official: false, pub: kst(2026, 5, 2, 3) }), V('OFF', { views: 5, pub: kst(2026, 5, 2, 4) })] });
+  const w = [r('A', kst(2026, 5, 2, 9)), r('B', kst(2026, 5, 2, 10)), r('C', kst(2026, 5, 2, 11))];
+  assert.equal(run(w, {}, cat).peak.release.id, 'OFF');
+  assert.equal(run(w, {}, mkCat({ videos: [V('FAN', { kind: 'mv', official: false, pub: kst(2026, 5, 2, 3) })] })).peak.release, null);
+});
+
+test('lapsed (M4a): few watches this period but an earlier record is not a newcomer', () => {
+  const w = [r('A', kst(2025, 3, 1)), r('B', kst(2025, 4, 1)), r('C', kst(2026, 6, 1))];
+  assert.equal(run(w, { period: '2026' }).little, true);
+  assert.equal(run(w, { period: '2026' }).lapsed, true);
+  assert.equal(run([r('A', kst(2026, 3, 1))], { period: '2026' }).lapsed, false);
+  assert.equal(run(w, { period: 'all' }).lapsed, false);
+  assert.equal(run([], { period: '2026' }).lapsed, false);
+});

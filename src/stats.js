@@ -125,7 +125,7 @@ export function computeStats(data, cat, opts) {
   for (const [d, n] of [...perDay.entries()].sort((a, b) => a[0] - b[0])) if (!peakDay || n >= peakDay.n) peakDay = { d, n };
   let peak = null;
   if (peakDay) {
-    const cands = cat.videos.filter((v) => v.kind !== 'short' && fe(v.id) && (dayNum(v.pub) === peakDay.d || dayNum(v.pub) === peakDay.d - 1));
+    const cands = cat.videos.filter((v) => v.official && v.kind !== 'short' && fe(v.id) && (dayNum(v.pub) === peakDay.d || dayNum(v.pub) === peakDay.d - 1));
     const rel = cands.find((v) => v.kind === 'mv') ?? [...cands].sort((a, b) => b.views - a.views)[0] ?? null;
     peak = { date: dayStr(peakDay.d), count: peakDay.n, release: rel ? { id: rel.id, title: rel.title } : null };
   }
@@ -208,12 +208,14 @@ export function computeStats(data, cat, opts) {
     if (best) yearVideo = { id: best.id, title: best.title, count: best.count, durSec: best.durSec };
   }
 
-  const ctx = { opts, first, cat, all, yt, Rall, R, Y, inP, p0, p1, today, events, period, fe, titleOf, group, byCountThenId, firstWatch: Rall[0] ?? null, searches };
+  const ctx = { opts, first, cat, all, yt, Rall, R, Y, inP, p0, p1, today, events, period, fe, titleOf, group, byCountThenId, firstWatch: Rall[0] ?? null, firstFeWatch: firstW, searches };
   return {
     period,
     inferred: { channels: userCh.size, watchesAll: inferredSet.size },
     first, daysSinceFirst,
     resceneCount, ytCount, share: ytCount ? resceneCount / ytCount : 0, little: resceneCount < LITTLE_MIN,
+    // few watches in this period, but the record starts before it (the 2026 view of a fan who came earlier): not a newcomer
+    lapsed: resceneCount < LITTLE_MIN && firstW !== null && firstW.t < p0,
     lengthHours: hits.length ? hits.reduce((s, v) => s + v.dur, 0) / 3600 : null,
     shortsShare: resceneCount ? hits.filter((v) => v.kind === 'short').length / resceneCount : null,
     top3: top3.length ? top3 : null,
