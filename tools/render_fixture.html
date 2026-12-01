@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>결산 그림 시험 판</title></head>
+<body>
+<pre id="log">그리는 중…</pre>
+<script type="module">
+// Visual check harness: renders a test fixture with the real assets and the real strip composer.
+// Opened by tools/render_fixture.py (Playwright, muted). ?fixture=full|little|y2026|zero&hideOthers=1
+import { loadAssets } from '../src/render/assets.js';
+import { buildSections } from '../src/render/sections.js';
+import { composeJpeg } from '../src/render/compose.js';
+import { seedOf } from '../src/lines.js';
+import * as F from '../tests/fixtures/recap_stats.mjs';
+
+const q = new URLSearchParams(location.search);
+const which = q.get('fixture') ?? 'full';
+const log = (s) => { document.getElementById('log').textContent += `\n${s}`; };
+try {
+  const t0 = performance.now();
+  const assets = await loadAssets('../');
+  const t1 = performance.now();
+  const story = assets.story;
+  const stats = which === 'little' ? F.littleStats(story) : which === 'y2026' ? F.y2026Stats(story) : which === 'zero' ? F.zeroStats() : F.fullStats(story);
+  const sections = buildSections(stats, assets, { seed: seedOf(stats), hideOthers: q.get('hideOthers') === '1' });
+  const t2 = performance.now();
+  const out = await composeJpeg(sections, {});
+  const t3 = performance.now();
+  let bin = '';
+  for (let i = 0; i < out.bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, out.bytes.subarray(i, i + 0x8000));
+  window.__done = {
+    b64: btoa(bin), height: out.height, quality: out.quality, overLimit: out.overLimit, bytes: out.bytes.length,
+    sections: sections.map((s) => [s.key, s.height]), ms: { assets: Math.round(t1 - t0), layout: Math.round(t2 - t1), compose: Math.round(t3 - t2) },
+  };
+  log('끝');
+} catch (e) {
+  window.__done = { error: String(e && e.stack || e) };
+  log(String(e && e.stack || e));
+}
+</script>
+</body>
+</html>
