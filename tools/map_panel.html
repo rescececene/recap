@@ -1,0 +1,61 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<title>지도 칸 그리기 (만들 때만 씀 · 사이트에는 안 올라감)</title>
+<!-- render_map_panels.py 가 헤드리스 크로미움으로 여는 쪽. MapLibre 는 버전을 못박은 CDN 에서 여기서만 불러옴. -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>html,body{margin:0;overflow:hidden;background:#F0ECE3}#map{position:absolute;left:0;top:0;width:100vw;height:100vh}</style></head>
+<body><div id="map"></div>
+<script>
+// ?lon=&lat=&z=  → 그 좌표가 화면 가운데에 오는 지도 한 장 (북쪽이 위, 기울임 없음). 다 그리면 window.__done = true
+const q = new URLSearchParams(location.search);
+// 시안4 낮 팔레트 (lab/drafts5/v4 NOTES.md)
+const K = {bg:'#F0ECE3',resid:'#EBE6DA',grass:'#DDE3D0',wood:'#CBD6BE',park:'#D3DCC6',etc:'#D8DFCB',sand:'#EEE3CB',water:'#C9D6DA',edge:'#93AEB6',wway:'#A9BEC4',bld:'#E3DCCC',bldo:'#B9AF9A',
+  tun:'#7C8C86',path:'#A8B0A8',service:'#A3AEA8',minor:'#7F908A',tert:'#4E665F',sec:'#35504A',prim:'#1E3A33',mcase:'#1E3A33',min:'#F0ECE3',rail:'#5C6B65',bnd:'#9C8F7A',wtx:'#6F8E99',ptx:'#6E7B74'};
+const KO = ['coalesce',['get','name:ko'],['get','name']];
+function style(src){
+  const T='transportation', notTun=['!=',['get','brunnel'],'tunnel'];
+  const ln=(id,filter,color,width,extra={})=>({id,type:'line',source:'omt','source-layer':T,filter,layout:{'line-cap':'round','line-join':'round'},paint:Object.assign({'line-color':color,'line-width':width},extra)});
+  const z=(a,b,c,d)=>['interpolate',['exponential',1.5],['zoom'],a,b,c,d];
+  return {version:8, glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources:{omt:{type:'vector',url:src}},
+    layers:[
+      {id:'bg',type:'background',paint:{'background-color':K.bg}},
+      {id:'resid',type:'fill',source:'omt','source-layer':'landuse',filter:['in',['get','class'],['literal',['residential','suburb','neighbourhood']]],paint:{'fill-color':K.resid}},
+      {id:'lc-grass',type:'fill',source:'omt','source-layer':'landcover',filter:['in',['get','class'],['literal',['grass','farmland']]],paint:{'fill-color':K.grass,'fill-opacity':.75}},
+      {id:'lc-wood',type:'fill',source:'omt','source-layer':'landcover',filter:['==',['get','class'],'wood'],paint:{'fill-color':K.wood,'fill-opacity':.9}},
+      {id:'park',type:'fill',source:'omt','source-layer':'park',paint:{'fill-color':K.park,'fill-opacity':.8}},
+      {id:'lu-etc',type:'fill',source:'omt','source-layer':'landuse',filter:['in',['get','class'],['literal',['cemetery','stadium','pitch','playground']]],paint:{'fill-color':K.etc}},
+      {id:'sand',type:'fill',source:'omt','source-layer':'landcover',filter:['==',['get','class'],'sand'],paint:{'fill-color':K.sand}},
+      {id:'water',type:'fill',source:'omt','source-layer':'water',paint:{'fill-color':K.water}},
+      {id:'water-edge',type:'line',source:'omt','source-layer':'water',paint:{'line-color':K.edge,'line-width':1.4}},
+      {id:'water-edge2',type:'line',source:'omt','source-layer':'water',paint:{'line-color':K.edge,'line-width':1,'line-offset':-7,'line-opacity':.35}},
+      {id:'waterway',type:'line',source:'omt','source-layer':'waterway',paint:{'line-color':K.wway,'line-width':z(10,1,16,6)}},
+      {id:'bld',type:'fill',source:'omt','source-layer':'building',minzoom:13,paint:{'fill-color':K.bld,'fill-outline-color':K.bldo}},
+      ln('tun',['all',['==',['get','brunnel'],'tunnel'],['in',['get','class'],['literal',['motorway','trunk','primary','secondary']]]],K.tun,z(10,1,15,4),{'line-dasharray':[2,2]}),
+      ln('path',['all',notTun,['in',['get','class'],['literal',['path','track']]]],K.path,z(13,.5,16,1.4),{'line-dasharray':[2,2]}),
+      ln('service',['all',notTun,['==',['get','class'],'service']],K.service,z(13,.5,16,1.6)),
+      ln('minor',['all',notTun,['==',['get','class'],'minor']],K.minor,z(12,.5,15,1.8)),
+      ln('tert',['all',notTun,['==',['get','class'],'tertiary']],K.tert,z(10,.6,15,3.2)),
+      ln('sec',['all',notTun,['==',['get','class'],'secondary']],K.sec,z(9,.8,15,4.4)),
+      ln('prim',['all',notTun,['==',['get','class'],'primary']],K.prim,z(8,1,15,6)),
+      ln('mway-case',['all',notTun,['in',['get','class'],['literal',['motorway','trunk']]]],K.mcase,z(7,1.6,15,10)),
+      ln('mway-in',['all',notTun,['in',['get','class'],['literal',['motorway','trunk']]]],K.min,z(7,.4,15,2.6)),
+      ln('rail',['in',['get','class'],['literal',['rail','transit']]],K.rail,z(10,.8,15,2.2),{'line-dasharray':[4,3]}),
+      {id:'boundary',type:'line',source:'omt','source-layer':'boundary',filter:['<=',['get','admin_level'],6],paint:{'line-color':K.bnd,'line-width':1,'line-dasharray':[5,4]}},
+      {id:'wname',type:'symbol',source:'omt','source-layer':'water_name',layout:{'text-field':KO,'text-font':['Noto Sans Italic'],'text-size':34,'text-letter-spacing':.35,'text-padding':80},paint:{'text-color':K.wtx,'text-halo-color':K.water,'text-halo-width':2}},
+      {id:'place',type:'symbol',source:'omt','source-layer':'place',filter:['in',['get','class'],['literal',['city','town','village','suburb','neighbourhood','quarter','island']]],
+        layout:{'text-field':KO,'text-font':['Noto Sans Regular'],'text-size':34,'text-letter-spacing':.3,'text-padding':130,'symbol-sort-key':['get','rank']},
+        paint:{'text-color':K.ptx,'text-halo-color':K.bg,'text-halo-width':2.5}},
+    ]};
+}
+(async()=>{
+  try{
+    await document.fonts.load("500 34px 'Noto Serif KR'",'가A1');
+    const base = await (await fetch('https://tiles.openfreemap.org/styles/positron')).json();
+    const map = new maplibregl.Map({container:'map',style:style(base.sources.openmaptiles.url),center:[+q.get('lon'),+q.get('lat')],zoom:+q.get('z'),bearing:0,pitch:0,
+      interactive:false,attributionControl:false,fadeDuration:0,localIdeographFontFamily:"'Noto Serif KR', Batang, serif",pixelRatio:1,
+      maxParallelImageRequests:4});
+    map.on('error',e=>{ console.log('MAPERR',e.error&&e.error.message); window.__err=(window.__err||0)+1; });
+    map.once('idle',()=>{ const c=map.getCanvas(); window.__size=[c.width,c.height]; window.__done=true; });
+  }catch(e){ console.log('MAPERR',String(e)); window.__err=1; window.__done=true; }
+})();
+</script></body></html>

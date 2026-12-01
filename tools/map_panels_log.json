@@ -1,0 +1,35 @@
+{
+ "panels": {
+  "seoul": {
+   "tiles": 36,
+   "requests": 43
+  },
+  "taipei": {
+   "tiles": 30,
+   "requests": 36
+  },
+  "geoje": {
+   "tiles": 14,
+   "requests": 19
+  },
+  "sangam": {
+   "tiles": 16,
+   "requests": 24
+  },
+  "osaka": {
+   "tiles": 27,
+   "requests": 32
+  },
+  "gocheok": {
+   "tiles": 34,
+   "requests": 45
+  }
+ },
+ "tiles": 157,
+ "requests": 199,
+ "max_parallel": 4,
+ "user_agent": "rescene-recap-map-build/1.0 (static map panels for a fan recap site; build-time only; MapLibre GL in headless Chromium)",
+ "rendered": "2026-12-01",
+ "source": "OpenFreeMap vector tiles (tiles.openfreemap.org) · MapLibre GL JS 4.7.1",
+ "attribution": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+}
