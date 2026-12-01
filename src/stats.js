@@ -1,7 +1,7 @@
 // Every number the recap image shows. Pure functions: no DOM, no network, KST only.
-import { isRescene, isResceneMusic, membersIn, isFancam, isResceneQuery, canFeature, MEMBERS } from './classify.js?v=20261202b';
-import { KST_OFFSET, DAY_MS, dayNum, dayStr, dateStr, monthStr, hourOf, clockStr, msOfDay, dayStart } from './kst.js?v=20261202b';
-import { computeMore } from './stats_more.js?v=20261202b';
+import { isRescene, isResceneMusic, membersIn, isFancam, isResceneQuery, canFeature, MEMBERS } from './classify.js?v=20261202c';
+import { KST_OFFSET, DAY_MS, dayNum, dayStr, dateStr, monthStr, hourOf, clockStr, msOfDay, dayStart } from './kst.js?v=20261202c';
+import { computeMore } from './stats_more.js?v=20261202c';
 
 export { KST_OFFSET };
 export const DAWN_END_HOUR = 5;

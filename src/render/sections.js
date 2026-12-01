@@ -1,12 +1,12 @@
 // buildSections(stats, assets, {seed, hideOthers}) -> Section[] for composeJpeg (Task 8).
 // layout.js decides where everything goes; this file only draws those positioned elements with draw.js,
 // skipping whatever lies outside the strip being drawn.
-import { seedOf } from '../lines.js?v=20261202b';
-import { planRecap, ATTRIBUTION } from './layout.js?v=20261202b';
+import { seedOf } from '../lines.js?v=20261202c';
+import { planRecap, ATTRIBUTION } from './layout.js?v=20261202c';
 import {
   W, C, font, baseline, text, textWidth, roundRect, fillRect, line, circle, rng, handRing, handArrow,
   routePath, strokeRoute, numMark, numDot, landmarkDot, placeRing, plate, car, spiral, stamp, visibleRange,
-} from './draw.js?v=20261202b';
+} from './draw.js?v=20261202c';
 
 const DAY = {
   plate: C.mapbg, date: C.ink2, name: C.ink, sub: C.ink2, note: C.acc, kicker: C.black, vdate: C.acc, vsub: C.sub,

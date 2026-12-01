@@ -1,6 +1,6 @@
 // Every file the recap image can use, loaded the same way for every visitor (all map panels, all sprite sheets,
 // all big and story thumbnails, all fonts) so nothing requested depends on the visitor's record.
-import { DEFAULT_PLACES } from './layout.js?v=20261202b';
+import { DEFAULT_PLACES } from './layout.js?v=20261202c';
 
 export const FONT_FILES = [
   ['Sr', '400', 'vendor/fonts/sr-400.woff2'], ['Sr', '700', 'vendor/fonts/sr-700.woff2'], ['Sr', '800', 'vendor/fonts/sr-800.woff2'],
