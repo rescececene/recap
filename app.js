@@ -30,9 +30,9 @@ document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click'
 $('go-guide').onclick = () => show('guide');
 $('go-file').onclick = () => show('file');
 $('go-file0').onclick = () => show('file');
-$('cancel').onclick = () => { if (S.worker) { S.worker.terminate(); S.worker = null; } S.renderId++; show('file'); };
+$('cancel').onclick = () => { if (S.worker) { S.worker.terminate(); S.worker = null; } S.renderId++; if (!S.spare) spareWorker(); show('file'); };
 $('expand').onclick = () => $('imgbox').classList.add('open');
-$('again').onclick = () => { resetResult(); show('file'); };
+$('again').onclick = () => { resetResult(); if (!S.spare) spareWorker(); show('file'); };
 
 // ---- in-app browser banner
 function inAppBanner() {
@@ -75,10 +75,25 @@ window.__recap.ready = (async () => {
   ]);
   S.catJson = cat; S.cat = loadCatalog(cat); S.events = events; S.eras = eras; S.story = story;
   S.assets = await loadAssets('./');
+  spareWorker(); // load the reader code now, so going offline later (or a bad signal) cannot break reading
 })();
 window.__recap.ready.catch(() => {});
 
 // ---- file -> worker
+function spareWorker() {
+  try {
+    const w = new Worker('./src/worker.js?v=20261202a', { type: 'module' });
+    w.onerror = () => { if (S.spare === w) S.spare = null; w.terminate(); };
+    w.onmessage = (e) => { if (e.data?.type === 'ready') window.__recap.workerReady = true; };
+    S.spare = w;
+  } catch { S.spare = null; }
+}
+function takeWorker() {
+  const w = S.spare;
+  S.spare = null;
+  if (w) { w.onerror = null; return w; }
+  return new Worker('./src/worker.js?v=20261202a', { type: 'module' });
+}
 const fileErr = (code) => { const e = $('file-err'); e.textContent = ERR[code] ?? ERR.OTHER; e.hidden = false; };
 $('file-in').addEventListener('change', async (ev) => {
   const files = [...ev.target.files];
@@ -109,7 +124,7 @@ function progress(frac, step) {
 
 function start(files) {
   show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0, '파일을 읽고 있어요');
-  const w = new Worker('./src/worker.js?v=20261202a', { type: 'module' });
+  const w = takeWorker();
   S.worker = w;
   w.onmessage = async (e) => {
     const m = e.data;
@@ -260,13 +275,16 @@ $('todo-more').onclick = moreTodo;
 
 // ---- example
 $('go-example').onclick = async () => {
+  let ex;
   try {
     await window.__recap.ready;
-    const ex = await getJson('data/example.json');
+    ex = await getJson('data/example.json');
+  } catch { resetResult(); show('file'); fileErr('DATA'); return; }
+  try {
     S.example = true; S.cache.clear();
     S.stats = { all: { ...ex, period: 'all' }, y2026: { ...ex, period: '2026' } };
     S.period = '2026'; S.todoKey = null; syncToggle();
     show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0.5, '예시를 그리고 있어요');
     await render(true);
-  } catch { resetResult(); show('file'); fileErr('DATA'); }
+  } catch { resetResult(); show('file'); fileErr('OTHER'); } // drawing failed: not a data-loading problem
 };
