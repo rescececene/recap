@@ -1,5 +1,15 @@
 # Vendored libraries
 
+## Fonts (vendor/fonts/*.woff2)
+
+Subsets (ASCII, Latin-1, punctuation, arrows, Hangul compatibility jamo and the 2,350 KS X 1001 syllables) made with
+fontTools by `tools/build_fonts.py`; Noto Serif KR is the variable font instanced at weights 400/700/800 (900: headline
+glyphs only). All under the SIL Open Font License 1.1; full text and copyright lines in `vendor/fonts/OFL.txt`.
+
+- Noto Serif KR: (c) 2017-2024 Adobe (http://www.adobe.com/). Files `sr-400/700/800/900.woff2` (family `Sr`)
+- DM Serif Display: Copyright 2014 - 2017 Adobe Systems Incorporated, with Reserved Font Name 'Source'. Copyright 2019 Google LLC. File `ds-400.woff2` (family `Ds`)
+- Gothic A1 ExtraBold: (C) Copyright HanYang I&C Co.,Ltd. File `sn-800.woff2` (family `Sn`)
+
 ## fflate 0.8.2
 
 `vendor/fflate.js` is `esm/browser.js` from fflate 0.8.2 (https://github.com/101arrowz/fflate).
