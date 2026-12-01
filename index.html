@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>'26년 너튜브 결산(리센느편)</title>
+<meta name="description" content="내 유튜브 기록으로 그리는 리센느 지도 · 기록은 서버에 안 올라가요">
+<meta property="og:title" content="'26년 너튜브 결산(리센느편)">
+<meta property="og:description" content="내 유튜브 기록으로 그리는 리센느 지도 · 기록은 서버에 안 올라가요">
+<meta property="og:image" content="og.jpg">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f1ead9">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="inapp" class="inapp" hidden></div>
+
+<main>
+<!-- 1 첫 화면 -->
+<section id="s-home" class="screen">
+  <p class="kicker">RESCENE · 2026</p>
+  <h1>'26년 너튜브 결산<span class="sub">(리센느편)</span></h1>
+  <p class="lead">내 유튜브 기록으로 그리는 리센느 지도</p>
+  <figure class="preview"><img src="ex/preview.jpg" alt="결산 그림 예시" width="390" height="560"></figure>
+  <button class="btn primary" id="go-guide" type="button">시작</button>
+  <p class="note">기록은 서버에 안 올라가요. 페이지가 열린 뒤엔 비행기 모드에서도 돼요.</p>
+  <p class="aux"><button class="link" id="go-example" type="button">예시 결과 먼저 보기</button></p>
+</section>
+
+<!-- 2 받는 법 -->
+<section id="s-guide" class="screen" hidden>
+  <button class="back" data-go="home" type="button">‹ 처음으로</button>
+  <h2>내 기록 받는 법</h2>
+  <p class="lead">구글에서 시청 기록 zip을 받아요. 5분이면 신청이 끝나요.</p>
+
+  <ol class="cards">
+    <li class="card">
+      <b class="n">1</b>
+      <h3>테이크아웃 열기</h3>
+      <p>시청 기록을 쓰는 구글 계정으로 로그인해 주세요. 유튜브 항목만 골라진 채로 열려요. 아니면 직접 골라요.</p>
+      <a class="btn primary" id="takeout" href="https://takeout.google.com/settings/takeout/custom/youtube" target="_blank" rel="noopener">구글 테이크아웃 열기</a>
+    </li>
+    <li class="card">
+      <b class="n">2</b>
+      <h3>'기록'만 남겨요</h3>
+      <p>'YouTube 및 YouTube Music'만 체크돼 있는지 보고, '모든 YouTube 데이터 포함됨'을 눌러요. 작은 창에서 '기록'만 체크하고 확인을 눌러요.</p>
+      <p class="warn">영상까지 같이 받으면 파일이 엄청 커져요.</p>
+    </li>
+    <li class="card">
+      <b class="n">3</b>
+      <h3>내보내기 만들기</h3>
+      <p>맨 아래 '다음 단계'를 누르고 이메일 링크 · 한 번만 · ZIP으로 고른 뒤 '내보내기 생성'을 눌러요. 형식 고르는 곳이 있으면 JSON이 가장 좋아요.</p>
+    </li>
+    <li class="card">
+      <b class="n">4</b>
+      <h3>메일 기다리기</h3>
+      <p>몇 분에서 길면 몇 시간 뒤에 메일이 와요. 링크를 눌러 zip을 받아요.</p>
+    </li>
+    <li class="card">
+      <b class="n">5</b>
+      <h3>zip 그대로 넣기</h3>
+      <p>압축은 풀지 않아도 돼요. 받은 파일은 아이폰은 '파일' 앱 &gt; 다운로드, 안드로이드는 '내 파일' &gt; 다운로드에 있어요.</p>
+    </li>
+  </ol>
+
+  <button class="btn primary" id="go-file" type="button">받았어요, 파일 넣기</button>
+
+  <h3 class="faq-h">자주 막히는 곳</h3>
+  <div class="faq">
+    <details><summary>메일이 안 와요</summary><p>스팸함과 '프로모션' 탭을 먼저 봐요. 테이크아웃 화면의 '내보내기 관리'에서 상태도 볼 수 있어요. 구글은 몇 분에서 며칠까지 걸릴 수 있다고 안내해요.</p></details>
+    <details><summary>파일이 너무 커요</summary><p>'기록' 말고 다른 것도 같이 골랐을 거예요. 2번을 다시 해서 '기록'만 남기고 새로 만들어요.</p></details>
+    <details><summary>zip을 못 찾겠어요</summary><p>파일 이름에 'takeout'이 들어 있어요. 아이폰 '파일' 앱이나 안드로이드 '내 파일' 앱에서 검색해 보세요. 001, 002처럼 나뉘었으면 하나씩 넣어 봐요.</p></details>
+    <details><summary>기록이 짧아요</summary><p>시청 기록을 일시중지해 둔 동안 본 영상은 남지 않아요. 자동 삭제를 켜 뒀다면 기간이 지난 기록도 지워져요. 지운 뒤에 받은 파일에는 그 기록이 없어요.</p></details>
+    <details><summary>학교나 회사 계정이에요</summary><p>관리자가 데이터 내보내기를 막아 둘 수 있어요. 안 되면 개인 계정으로 해 보세요.</p></details>
+    <details><summary>링크가 만료됐어요</summary><p>구글 안내로는 약 7일 뒤 만료돼요. '내보내기 생성'부터 다시 하면 돼요.</p></details>
+    <details><summary>내 기록이 서버로 가나요?</summary><p>아니요. 파일은 내 폰 안에서만 처리돼요. 비행기 모드로 켜 놓고 해도 돼요.</p></details>
+  </div>
+</section>
+
+<!-- 3 파일 넣기 -->
+<section id="s-file" class="screen" hidden>
+  <button class="back" data-go="guide" type="button">‹ 받는 법</button>
+  <h2>파일 넣기</h2>
+  <p class="lead">받은 zip을 압축 풀지 말고 그대로 골라 주세요.</p>
+  <label class="drop" for="file-in">
+    <span class="big">파일 고르기</span>
+    <span class="small">zip · json · html</span>
+  </label>
+  <input id="file-in" type="file" accept=".zip,.json,.html" multiple hidden>
+  <p class="error" id="file-err" role="alert" hidden></p>
+  <p class="note">기록은 서버에 안 올라가요. 이 폰 안에서만 읽어요.</p>
+</section>
+
+<!-- 4 만드는 중 -->
+<section id="s-work" class="screen" hidden>
+  <h2>지도를 그리는 중이에요</h2>
+  <p class="lead" id="work-step">파일을 읽고 있어요</p>
+  <div class="bar"><i id="bar-i"></i></div>
+  <p class="eta" id="work-eta">남은 시간 계산 중</p>
+  <p class="note">화면을 켜 둔 채로 기다려 주세요.</p>
+</section>
+
+<!-- 5 결과 -->
+<section id="s-result" class="screen wide" hidden>
+  <p class="exnote" id="ex-note" hidden>예시예요. 내 기록은 아니에요.</p>
+  <h2 id="res-title">내 리센느 지도가 나왔어요</h2>
+  <p class="lead" id="res-lead"></p>
+
+  <div class="toggle" role="group" aria-label="기간">
+    <button type="button" data-period="2026" class="on">2026</button>
+    <button type="button" data-period="all">입덕부터 전체</button>
+  </div>
+  <label class="check"><input type="checkbox" id="hide-others"> <span>바람 지수 숨기기</span></label>
+
+  <div class="actions">
+    <button class="btn primary" id="save" type="button">그림 저장</button>
+    <button class="btn" id="share" type="button" hidden>공유</button>
+  </div>
+  <p class="warn" id="over" hidden>그림이 너무 커서 저장이 안 될 수 있어요.</p>
+
+  <div class="imgbox" id="imgbox">
+    <div class="busy" id="busy" hidden><span id="busy-t">그리는 중</span></div>
+    <img id="out" alt="결산 그림">
+  </div>
+  <p class="hint">저장이 안 되면 그림을 길게 눌러 저장하세요.<br>갤에 글 쓸 때 이 그림 한 장만 올리면 돼요.</p>
+  <div class="actions">
+    <button class="btn primary" id="save2" type="button">그림 저장</button>
+  </div>
+
+  <div id="todo" class="todo" hidden>
+    <h3>도장깨기</h3>
+    <p class="lead" id="todo-lead"></p>
+    <ul id="todo-list"></ul>
+    <button class="btn" id="todo-more" type="button">더 보기</button>
+  </div>
+
+  <p class="aux"><button class="link" id="again" type="button">다른 파일 넣기</button></p>
+</section>
+</main>
+
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
