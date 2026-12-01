@@ -82,12 +82,12 @@ S.pics = [];
 window.__recap.bgReady = window.__recap.ready.then(() => Promise.all([
   ...['hero', 'geoje', 'osaka', 'seoul'].map((n) => {
     const im = new Image(); S.pics.push(im);
-    im.src = `img/bg_${n}.webp?v=20261202c`;
+    im.src = `img/bg_${n}.webp?v=${VERSION}`;
     return im.decode().catch(() => {});
   }),
   ...(S.cat?.sprite?.files ?? []).map((f) => { // 도장깨기 thumbnail sheets
     const im = new Image(); S.pics.push(im);
-    im.src = `data/${f}?v=20261202c`;
+    im.src = `data/${f}?v=${VERSION}`;
     return im.decode().catch(() => {});
   }),
   ...[...document.fonts].map((f) => f.load().catch(() => {})),
