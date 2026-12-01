@@ -1,10 +1,10 @@
 // Page controller: screens, worker, drawing, save/share, 도장깨기.
-import { loadCatalog } from './src/catalog.js?v=20261201a';
-import { composeJpeg } from './src/render/compose.js?v=20261201a';
-import { loadAssets } from './src/render/assets.js?v=20261201a';
-import { buildSections } from './src/render/sections.js?v=20261201a';
+import { loadCatalog } from './src/catalog.js?v=20261201b';
+import { composeJpeg } from './src/render/compose.js?v=20261201b';
+import { loadAssets } from './src/render/assets.js?v=20261201b';
+import { buildSections } from './src/render/sections.js?v=20261201b';
 
-const VERSION = '20261201a';
+const VERSION = '20261201b';
 const $ = (id) => document.getElementById(id);
 const ERR = {
   NOT_TAKEOUT: '유튜브 기록 파일이 아니에요. 테이크아웃에서 받은 zip을 그대로 넣어 주세요.',
@@ -29,6 +29,9 @@ function show(name, keepScroll) {
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
 $('go-guide').onclick = () => show('guide');
 $('go-file').onclick = () => show('file');
+$('go-file0').onclick = () => show('file');
+$('cancel').onclick = () => { if (S.worker) { S.worker.terminate(); S.worker = null; } S.renderId++; show('file'); };
+$('expand').onclick = () => $('imgbox').classList.add('open');
 $('again').onclick = () => { resetResult(); show('file'); };
 
 // ---- in-app browser banner
@@ -88,17 +91,26 @@ $('file-in').addEventListener('change', async (ev) => {
 
 const fmtEta = (s) => (s < 5 ? '곧 끝나요' : s < 60 ? `남은 시간 약 ${Math.round(s / 5) * 5}초` : `남은 시간 약 ${Math.ceil(s / 60)}분`);
 let t0 = 0;
+const STEPS = ['기록 읽는 중', '영상 찾는 중', '길 그리는 중', '마무리하는 중'];
 function progress(frac, step) {
   frac = S.maxFrac = Math.max(S.maxFrac, frac);
-  $('bar-i').style.width = `${Math.round(frac * 100)}%`;
-  if (step) $('work-step').textContent = step;
+  const pct = Math.min(100, Math.round(frac * 100));
+  const k = frac < 0.3 ? 0 : frac < 0.5 ? 1 : frac < 0.9 ? 2 : 3;
+  $('work-pct').textContent = pct;
+  $('bar-i').style.width = `${pct}%`;
+  $('route').setAttribute('aria-valuenow', pct);
+  $('work-step').textContent = STEPS[k];
+  $('work-n').textContent = `${k + 1} / 4`;
+  document.querySelectorAll('#s-work .ln u').forEach((u, n) => { u.className = n < k ? 'd' : n === k ? 'c' : ''; });
+  document.querySelectorAll('#s-work .lb span').forEach((u, n) => { u.className = n < k ? 'on' : n === k ? 'cur' : ''; });
   const el = (Date.now() - t0) / 1000;
   $('work-eta').textContent = frac > 0.04 && el > 1.5 ? fmtEta(el / frac - el) : '남은 시간 계산 중';
 }
 
 function start(files) {
   show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0, '파일을 읽고 있어요');
-  const w = new Worker('./src/worker.js?v=20261201a', { type: 'module' });
+  const w = new Worker('./src/worker.js?v=20261201b', { type: 'module' });
+  S.worker = w;
   w.onmessage = async (e) => {
     const m = e.data;
     if (m.type === 'progress') progress(0.5 * (m.total ? m.done / m.total : 1));
@@ -158,6 +170,8 @@ async function render(initial) {
     S.shown = { period: S.period, hide: S.hide };
     $('ex-note').hidden = !S.example;
     $('res-lead').textContent = lead(st);
+    $('res-wm').innerHTML = S.period === '2026' ? '리센느 <b>·</b> 2026' : '리센느 <b>·</b> 입덕부터';
+    if (!S.shown.keepOpen) $('imgbox').classList.remove('open');
     const tk = `${S.example}|${S.period}`;
     if (S.todoKey !== tk) { S.todoKey = tk; renderTodo(st); }
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([res.bytes], 'a.jpg', { type: 'image/jpeg' })] }));
@@ -200,14 +214,14 @@ function save() {
   const a = document.createElement('a');
   a.href = S.url; a.download = fname(); document.body.append(a); a.click(); a.remove();
 }
-$('save').onclick = save; $('save2').onclick = save;
+$('save').onclick = save;
 $('share').onclick = async () => {
   if (!S.bytes) return;
   try { await navigator.share({ files: [new File([S.bytes], fname(), { type: 'image/jpeg' })], title: "'26년 너튜브 결산(리센느편)" }); } catch (e) { if (e?.name !== 'AbortError') save(); }
 };
 
 // ---- 도장깨기
-const SP = 0.5;
+const SP = 0.625;
 function renderTodo(st) {
   const box = $('todo');
   S.todoStats = st.todo;
@@ -236,7 +250,7 @@ function moreTodo() {
       th.style.backgroundPosition = `-${(idx % sp.cols) * tw}px -${Math.floor(idx / sp.cols) * thh}px`;
     }
     const tt = document.createElement('span'); tt.className = 'tt';
-    tt.textContent = it.title;
+    const nm = document.createElement('span'); nm.textContent = it.title; tt.append(nm);
     const sm = document.createElement('small'); sm.textContent = `조회수 ${(it.views ?? 0).toLocaleString('ko-KR')}회`;
     tt.append(sm);
     a.append(th, tt); li.append(a); ul.append(li);

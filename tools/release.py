@@ -8,12 +8,18 @@ EXT = r'\.(?:m?js|css)'
 JS_RE = re.compile(r"""(\b(?:from|import|Worker)\s*\(?\s*)(['"])(\.{1,2}/[^'"?#]*?""" + EXT + r""")(?:\?v=[^'"]*)?\2""")
 # HTML: src/href attributes pointing at relative .js/.css
 HTML_RE = re.compile(r"""(\b(?:src|href)\s*=\s*)(['"])(?!https?:|//|/)([^'"?#]*?""" + EXT + r""")(?:\?v=[^'"]*)?\2""")
-VER_RE = re.compile(r"(const VERSION = )(['\"])[^'\"]*\2")
+# CSS: url(...) of local assets (fonts/images), relative only
+CSS_RE = re.compile(r"""(\burl\(\s*)(['"]?)(?!https?:|//|/|data:)([^'")?#]+?\.(?:woff2?|webp|jpe?g|png|svg))(?:\?v=[^'")]*)?\2(\s*\))""")
+VER_RE =re.compile(r"(const VERSION = )(['\"])[^'\"]*\2")
 
 
 def stamp_js(text, v):
     text = JS_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}?v={v}{m.group(2)}", text)
     return VER_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}{v}{m.group(2)}", text)
+
+
+def stamp_css(text, v):
+    return CSS_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}?v={v}{m.group(2)}{m.group(4)}", text)
 
 
 def stamp_html(text, v):
@@ -22,7 +28,7 @@ def stamp_html(text, v):
 
 
 def targets(root):
-    files = [os.path.join(root, 'app.js'), os.path.join(root, 'index.html')]
+    files = [os.path.join(root, 'app.js'), os.path.join(root, 'index.html'), os.path.join(root, 'style.css')]
     files += glob.glob(os.path.join(root, 'src', '**', '*.js'), recursive=True)
     return [f for f in files if os.path.exists(f)]
 
@@ -45,7 +51,7 @@ def release(root, v):
     for f in targets(root):
         with open(f, encoding='utf8', newline='') as fh:
             old = fh.read()
-        new = (stamp_html if f.endswith('.html') else stamp_js)(old, v)
+        new = (stamp_html if f.endswith('.html') else stamp_css if f.endswith('.css') else stamp_js)(old, v)
         if new != old:
             with open(f, 'w', encoding='utf8', newline='') as fh:
                 fh.write(new)

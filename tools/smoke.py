@@ -32,7 +32,7 @@ with sync_playwright() as p:
     print('href', pg.get_attribute('#todo-list li a', 'href'))
     pg.screenshot(path=OUT + '5b_결과_전체.png', full_page=True)
     pg.goto('http://127.0.0.1:8780/'); pg.click('#go-guide'); pg.click('#go-file')
-    pg.evaluate('document.getElementById("s-file").hidden=true;document.getElementById("s-work").hidden=false;document.getElementById("bar-i").style.width="42%";document.getElementById("work-eta").textContent="남은 시간 약 15초"')
+    pg.evaluate('document.getElementById("s-file").hidden=true;document.getElementById("s-work").hidden=false;document.getElementById("bar-i").style.width="64%";document.getElementById("work-pct").textContent="64";document.getElementById("work-eta").textContent="남은 시간 약 15초"')
     pg.screenshot(path=OUT + '4_만드는중.png')
     pg.goto('http://127.0.0.1:8780/'); pg.wait_for_function('window.__recap.ready'); pg.click('#go-example')
     pg.wait_for_selector('#s-result:not([hidden])', timeout=30000); print('example ok')

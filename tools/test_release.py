@@ -26,6 +26,15 @@ class T(unittest.TestCase):
         self.assertIn('src="og.jpg"', out)
         self.assertIn('src="https://x/a.js"', out)
 
+    def test_css(self):
+        c = '@font-face{src:url("vendor/f.woff2") format("woff2")}a{background:url(img/a.webp?v=1)}b{background:url(data:image/png;base64,xx)}c{background:url(https://x/a.png)}'
+        out = R.stamp_css(c, '9')
+        self.assertIn('url("vendor/f.woff2?v=9")', out)
+        self.assertIn('url(img/a.webp?v=9)', out)
+        self.assertIn('url(data:image/png;base64,xx)', out)
+        self.assertIn('url(https://x/a.png)', out)
+        self.assertEqual(out, R.stamp_css(out, '9'))
+
     def test_idempotent(self):
         s = "import { a } from './x.js';\nnew Worker('./w.js');"
         once = R.stamp_js(s, '9')
