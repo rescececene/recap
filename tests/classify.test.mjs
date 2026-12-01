@@ -68,4 +68,6 @@ test('loadCatalog relViews (rel + relV parallel arrays)', () => {
   assert.equal(c.relViews.has('B0000000002'), false);
   assert.equal(loadCatalog({}).relViews.size, 0);
   assert.equal(cat.relViews.size, 0);
+  assert.equal(cat.built, 1764547200000);
+  assert.equal(loadCatalog({}).built, null);
 });

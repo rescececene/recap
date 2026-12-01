@@ -25,7 +25,7 @@ test('empty input: every card null, no NaN', () => {
     const s = run([], { period });
     assert.equal(s.resceneCount, 0); assert.equal(s.ytCount, 0); assert.equal(s.share, 0); assert.equal(s.little, true);
     for (const k of ['first', 'daysSinceFirst', 'lengthHours', 'shortsShare', 'top3', 'fancam', 'member', 'memberTrend', 'dawn', 'peak', 'comeback', 'fastest', 'live', 'search', 'streak', 'music', 'yearVideo',
-      'entryPath', 'firstFancam', 'firstSearch', 'peakHour', 'weekday', 'binge', 'hiatus', 'dayRepeat', 'pair', 'song', 'shows', 'completion', 'onTime', 'lowest', 'anniv']) {
+      'entryPath', 'firstFancam', 'firstSearch', 'others', 'peakHour', 'weekday', 'binge', 'hiatus', 'dayRepeat', 'pair', 'song', 'shows', 'completion', 'onTime', 'lowest', 'anniv']) {
       assert.equal(s[k], null, k);
     }
     assert.equal(s.hours.length, 24); assert.ok(s.hours.every((x) => x === 0));
@@ -303,6 +303,27 @@ test('onTime: premiere/live within 5 minutes of start', () => {
   const w = [r('E', kst(2026, 5, 1)), r('P1', t0 + 5 * 60e3), r('L1', t0 + 86400e3 + 5 * 60e3 + 1)];
   assert.deepEqual(run(w, {}, cat).onTime, { count: 1, total: 3 });
   assert.equal(run([r('E', kst(2026, 8, 1))], {}, cat).onTime, null);
+});
+
+test('others: top 3 non-RESCENE channels, total, ratio; Music and missing channels ignored', () => {
+  const o = (id, t, ch, chId) => ({ t, id, title: 'misc', ch, chId, music: false });
+  const w = [r('A', kst(2026, 5, 1)), r('B', kst(2026, 5, 2)),
+    o('1', kst(2026, 5, 3), 'Zed', 'UCz'), o('2', kst(2026, 5, 4), 'Zed', 'UCz'), o('3', kst(2026, 5, 5), 'Bee', 'UCb'), o('4', kst(2026, 5, 6), 'Bee', 'UCb'),
+    o('5', kst(2026, 5, 7), 'Cee', 'UCc'), o('6', kst(2026, 5, 8), 'Dee', null), o('7', kst(2026, 5, 9), null, null), mus('M', kst(2026, 5, 10), 'x'), { ...mus('M2', kst(2026, 5, 10), 'y'), ch: 'Mus', chId: 'UCm' }];
+  const s = run(w);
+  assert.deepEqual(s.others, { top: [{ ch: 'Bee', chId: 'UCb', count: 2 }, { ch: 'Zed', chId: 'UCz', count: 2 }, { ch: 'Cee', chId: 'UCc', count: 1 }], total: 7, ratio: 3.5 });
+  assert.equal(run([r('A', kst(2026, 5, 1))]).others, null);
+  assert.equal(run([other('1', kst(2026, 5, 1))]).others.ratio, null);
+  assert.equal(run([other('1', kst(2025, 5, 1))], { period: '2026' }).others, null);
+});
+
+test('lowest skips videos uploaded within 30 days before the catalog build', () => {
+  const built = kst(2026, 11, 30);
+  const cat = mkCat({ built: sec(built), videos: [V('NEW', { views: 5, pub: built - 29 * 86400e3 }), V('OLD', { views: 50, pub: built - 31 * 86400e3 })], rel: ['REL1'], relV: [70] });
+  assert.equal(cat.built, sec(built) * 1000);
+  const w = [r('NEW', kst(2026, 12, 1)), r('OLD', kst(2026, 12, 1, 1)), r('REL1', kst(2026, 12, 1, 2))];
+  assert.equal(run(w, {}, cat).lowest.id, 'OLD');
+  assert.equal(run([w[0], w[2]], {}, cat).lowest.id, 'REL1');
 });
 
 test('lowest: smallest known view count among watched (catalog or relViews), featurable', () => {

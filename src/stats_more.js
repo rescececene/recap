@@ -163,6 +163,8 @@ export function computeMore(ctx) {
     homework: homeV ? { id: homeV.id, title: homeV.title, views: homeV.views } : null,
   };
 
+  const rSet = new Set(R);
+
   // onTime
   const firstT = firstWatch?.t ?? null;
   const watchTimes = new Map();
@@ -174,9 +176,28 @@ export function computeMore(ctx) {
     if (evs.length) onTime = { count: evs.filter((x) => (watchTimes.get(x.v.id) ?? []).some((t) => t >= x.s && t <= x.s + ON_TIME_MS)).length, total: evs.length };
   }
 
-  // lowest views
+  // others: non-RESCENE channels (names only, never titles)
+  const oc = new Map();
+  let otherTotal = 0;
+  for (const w of Y) {
+    if (rSet.has(w)) continue;
+    otherTotal++;
+    const key = w.chId || w.ch;
+    if (!key) continue;
+    const e = oc.get(key) ?? { ch: w.ch || null, chId: w.chId || null, count: 0 };
+    e.count++; e.ch = e.ch || w.ch || null;
+    oc.set(key, e);
+  }
+  const others = otherTotal === 0 ? null : {
+    top: [...oc.values()].sort((a, b) => b.count - a.count || asc(a.ch ?? a.chId, b.ch ?? b.chId)).slice(0, 3),
+    total: otherTotal,
+    ratio: R.length ? otherTotal / R.length : null,
+  };
+
+  // lowest views (skip videos still gaining views: pub within 30 days before the catalog build)
+  const fresh = (id) => { const v = cat.byId.get(id); return !!v && cat.built != null && v.pub >= cat.built - 30 * DAY_MS; };
   const lowG = group(R).map((g) => ({ ...g, views: cat.byId.get(g.id)?.views || cat.relViews?.get(g.id) || 0 }))
-    .filter((g) => g.views > 0 && fe(g.id)).sort((a, b) => a.views - b.views || asc(a.id, b.id))[0];
+    .filter((g) => g.views > 0 && fe(g.id) && !fresh(g.id)).sort((a, b) => a.views - b.views || asc(a.id, b.id))[0];
   const lowest = lowG ? { id: lowG.id, title: lowG.title, views: lowG.views } : null;
 
   // backfill
@@ -201,5 +222,5 @@ export function computeMore(ctx) {
     if (set.size) anniv = { attended: [...set].filter((n) => rDays.has(n)).length, total: set.size };
   }
 
-  return { entryPath, firstFancam, firstSearch, hours, peakHour, weekday, binge, hiatus, onlyDays, dayRepeat, pair, song, shows, completion, onTime, lowest, backfill, anniv };
+  return { entryPath, firstFancam, firstSearch, others, hours, peakHour, weekday, binge, hiatus, onlyDays, dayRepeat, pair, song, shows, completion, onTime, lowest, backfill, anniv };
 }

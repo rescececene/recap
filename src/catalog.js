@@ -13,7 +13,7 @@ export function loadCatalog(json) {
   const chans = json.chans ?? [];
   return {
     v: json.v,
-    built: json.built,
+    built: json.built ? json.built * 1000 : null,
     channelId: json.channelId,
     chans,
     channels: new Set(chans),
