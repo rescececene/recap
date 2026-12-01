@@ -41,6 +41,10 @@ test('30% bad dates -> BAD_DATES', async () => {
     .replace(/2026\. 1\. 1\. 오전 12:00:0[0-2] KST/g, '2026. 1. 1. 오전 12:00:00 XYZ');
   await assert.rejects(readTakeout([new Blob([html])]), (e) => e.code === 'BAD_DATES');
 });
+test('all dates bad -> BAD_DATES (not NOT_TAKEOUT)', async () => {
+  const html = htmlItems(Array.from({ length: 5 }, (_, i) => W(i)), 'ko').replace(/\d{4}\. \d+\. \d+\. 오[전후] \d+:\d+:\d+ KST/g, '2026. 1. 1. 오전 12:00:00 XYZ');
+  await assert.rejects(readTakeout([new Blob([html])]), (e) => e.code === 'BAD_DATES');
+});
 test('progress monotonic, last done === total', async () => {
   const z = zipBlob({ [P + 'a.html']: htmlItems(Array.from({ length: 3000 }, (_, i) => W(i)), 'ko') });
   const calls = [];

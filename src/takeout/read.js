@@ -82,8 +82,8 @@ export async function readTakeout(inputs, onProgress) {
 
   const w = [...watches.values()].sort((a, b) => a.t - b.t);
   const s = [...searches.values()].sort((a, b) => a.t - b.t);
+  if (items > 0 && skipped.date / items > 0.2) throw new ReadError('BAD_DATES', 'too many unreadable dates');
   if (!w.length && !s.length) throw new ReadError('NOT_TAKEOUT', 'no YouTube activity found');
   if (!w.length) throw new ReadError('NO_WATCH', 'search history only');
-  if (items > 0 && skipped.date / items > 0.2) throw new ReadError('BAD_DATES', 'too many unreadable dates');
   return { watches: w, searches: s, skipped, items };
 }
