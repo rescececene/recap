@@ -29,6 +29,14 @@ FAN_HANDLE = "helloiamwoninicetomeetyou"
 API = "https://www.googleapis.com/youtube/v3/"
 KST = dt.timezone(dt.timedelta(hours=9))
 MV_RE = re.compile(r"M/?V\b|뮤직비디오", re.I)
+# official music videos only: teasers, reactions, behind-the-scenes, performance versions etc. are plain videos
+NOT_MV_RE = re.compile(r"teaser|티저|reaction|리액션|behind|비하인드|base\s*notes|making|메이킹|performance|퍼포먼스|dance\s*practice|안무\s*연습", re.I)
+KANA_RE = re.compile(r"[぀-ヿ]")
+DEBUT_DATE = dt.date(2024, 3, 26)
+# tracker 'rel' must really mention RESCENE or a member (the AI label has false positives)
+MENTION_RE = re.compile(
+    r"rescene|리센느|\b(?:woni|liv|minami|may|zena)\b|(?<![가-힣])(?:원이|리브|미나미|메이|제나)(?:가|는|은|의|를|을|도|와|랑|야|한테|에게|로|에)?(?![가-힣])",
+    re.I)
 LIVE_RE = re.compile(r'"isLiveContent"\s*:\s*(true|false)')
 SPRITE_W, SPRITE_H, SPRITE_COLS, SPRITE_PER = 128, 72, 20, 400
 BUDGET = 8 * 1024 * 1024
@@ -68,7 +76,7 @@ def classify(v, shorts_ids, vid, live, fallback=False):
         return "short"
     if live is True:
         return "live"
-    if MV_RE.search(title):  # premiered M/Vs stay mv (brief: mv = title match, not short/live)
+    if MV_RE.search(title) and not NOT_MV_RE.search(title):  # premiered M/Vs stay mv
         return "mv"
     if live is False:
         return "premiere"
@@ -96,21 +104,51 @@ def kst_date(epoch):
     return dt.datetime.fromtimestamp(epoch, KST).date()
 
 
+def is_japanese(title):
+    return bool(KANA_RE.search(title or ""))
+
+
+def mv_groups(videos):
+    """Official (c=0) 'mv' videos split by role, oldest first, one per publish date.
+
+    prerelease = before DEBUT_DATE, debut = on DEBUT_DATE, release = Japanese version,
+    comeback = title-track official MV after the debut."""
+    off = sorted((v for v in videos if v["k"] == "mv" and v["c"] == 0), key=lambda v: (v["p"], v["id"]))
+    out = {"prerelease": [], "debut": [], "release": [], "comeback": []}
+    seen = {}
+    for v in off:
+        d = str(kst_date(v["p"]))
+        if d < str(DEBUT_DATE):
+            role = "prerelease"
+        elif d == str(DEBUT_DATE):
+            role = "debut"
+        elif is_japanese(v["t"]):
+            role = "release"
+        else:
+            role = "comeback"
+        if (role, d) in seen:
+            continue
+        seen[(role, d)] = 1
+        out[role].append(v)
+    return out
+
+
+def comeback_candidates(videos):
+    return [{"date": str(kst_date(v["p"])), "title": v["t"], "id": v["id"]} for v in mv_groups(videos)["comeback"]]
+
+
 def build_events(videos, fan_published_at):
-    off_mv = sorted((v for v in videos if v["k"] == "mv" and v["c"] == 0), key=lambda v: v["p"])
+    g = mv_groups(videos)
     ev = []
-    if off_mv:
-        first = off_mv[0]
-        d0 = kst_date(first["p"])
-        ev.append({"date": str(d0), "kind": "debut", "title": "데뷔 (첫 공식 M/V 공개)", "id": first["id"], "confirmed": False})
-        seen = set()
-        for v in off_mv:
-            d = str(kst_date(v["p"]))
-            if d in seen:
-                continue
-            seen.add(d)
-            ev.append({"date": d, "kind": "comeback", "title": v["t"], "id": v["id"], "confirmed": False})
-        ev.append({"date": str(d0 + dt.timedelta(days=999)), "kind": "milestone", "title": "데뷔 1000일", "id": None, "confirmed": False})
+    deb = g["debut"][0] if g["debut"] else None
+    ev.append({"date": str(DEBUT_DATE), "kind": "debut", "title": "데뷔 (‘UhUh’)", "id": deb["id"] if deb else None, "confirmed": False})
+    for v in g["prerelease"]:
+        ev.append({"date": str(kst_date(v["p"])), "kind": "prerelease", "title": v["t"], "id": v["id"], "confirmed": False})
+    for v in g["release"]:
+        ev.append({"date": str(kst_date(v["p"])), "kind": "release", "title": v["t"], "id": v["id"], "confirmed": False})
+    for v in g["comeback"]:
+        ev.append({"date": str(kst_date(v["p"])), "kind": "comeback", "title": v["t"], "id": v["id"], "confirmed": False})
+    ev.append({"date": str(DEBUT_DATE + dt.timedelta(days=999)), "kind": "milestone", "title": "데뷔 1000일", "id": None, "confirmed": False})
     if fan_published_at:
         ev.append({"date": fan_published_at[:10], "kind": "channel", "title": "안원잘부 채널 개설", "id": None, "confirmed": False})
     return sorted(ev, key=lambda e: (e["date"], e["kind"]))
@@ -121,10 +159,14 @@ def extract_tracker(path, exclude, exclude_channels=()):
     uri = "file:" + path.replace("\\", "/") + "?mode=ro"
     con = sqlite3.connect(uri, uri=True)
     try:
-        about, sus, chan = {}, set(), {}
-        for vid, ch, data in con.execute(
-                "select v.id, v.channel_id, j.data from videos v left join judge1 j on j.vid=v.id"):
+        about, sus, chan, mention, views = {}, set(), {}, set(), {}
+        for vid, ch, data, title, desc, tags, vw in con.execute(
+                "select v.id, v.channel_id, j.data, v.title, v.description, v.tags, v.views "
+                "from videos v left join judge1 j on j.vid=v.id"):
             chan[vid] = ch
+            views[vid] = int(vw or 0)
+            if MENTION_RE.search(f"{title or ''}\n{desc or ''}\n{tags or ''}"):
+                mention.add(vid)
             try:
                 d = json.loads(data) if data else {}
             except ValueError:
@@ -135,7 +177,7 @@ def extract_tracker(path, exclude, exclude_channels=()):
         posted = {r[0] for r in con.execute("select vid from reviews where state='posted'")}
     finally:
         con.close()
-    rel = sorted(v for v, a in about.items() if a and v not in exclude)
+    rel = sorted(v for v, a in about.items() if a and v in mention and v not in exclude)
     tot, hit = {}, {}
     for vid, ch in chan.items():
         if not ch or ch in exclude_channels:
@@ -144,7 +186,7 @@ def extract_tracker(path, exclude, exclude_channels=()):
         hit[ch] = hit.get(ch, 0) + (1 if about[vid] else 0)
     fan = sorted(c for c, n in tot.items() if n >= 10 and hit[c] * 10 >= n * 9)
     nofeat = sorted(sus | posted)
-    return {"rel": rel, "fanCh": fan, "nofeat": nofeat}
+    return {"rel": rel, "relV": [views[v] for v in rel], "fanCh": fan, "nofeat": nofeat}
 
 
 def newest_tracker_db():
@@ -361,6 +403,15 @@ def write_thumbs(videos):
     return files, total, sum(map(len, sheets)), sum(map(len, bigb.values()))
 
 
+def reclassify(videos):
+    """Offline re-run of classify() on stored titles. short/live are kept (they needed the network)."""
+    for v in videos:
+        if v["k"] in ("short", "live"):
+            continue
+        k = classify({"title": v["t"], "d": v["d"]}, set(), v["id"], None)
+        v["k"] = "premiere" if (k == "video" and v["k"] == "premiere") else k
+
+
 def dump(path, obj):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
@@ -370,36 +421,57 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--topic", action="append", default=[], help="Topic channel id(s) (UC...)")
     ap.add_argument("--tracker", default=None)
+    ap.add_argument("--offline", action="store_true",
+                    help="no network: re-classify + rebuild events/comebacks/tracker fields from data/catalog.json")
     a = ap.parse_args()
     os.makedirs(DATA, exist_ok=True)
-    api = Api()
+    cpath = os.path.join(DATA, "comebacks.json")
+    api = None
     holder = [None]
+    if a.offline:
+        with open(os.path.join(DATA, "catalog.json"), encoding="utf-8") as f:
+            old = json.load(f)
+        with open(os.path.join(DATA, "events.json"), encoding="utf-8") as f:
+            fan_pub = next((e["date"] for e in json.load(f) if e["kind"] == "channel"), "")
+        videos, chans = old["videos"], old["chans"]
+        a.topic = old.get("topicIds", [])
+        reclassify(videos)
+        files = old["sprite"]["files"]
+        total = sbytes = bbytes = 0
+        for root, _, names in os.walk(os.path.join(DATA, "thumbs")):
+            for n in names:
+                sz = os.path.getsize(os.path.join(root, n))
+                total += sz
+                if "big" in os.path.relpath(root, DATA):
+                    bbytes += sz
+                else:
+                    sbytes += sz
+        if os.path.exists(cpath):
+            os.remove(cpath)  # auto-generated candidates from the previous run are stale
+    else:
+        api = Api()
+        print("안원잘부 채널 확인")
+        fj = api.get("channels", part="snippet", forHandle=FAN_HANDLE)
+        fan = fj["items"][0]
+        fan_id, fan_pub = fan["id"], fan["snippet"].get("publishedAt", "")
+        chans = [OFFICIAL, fan_id] + list(a.topic)
 
-    print("안원잘부 채널 확인")
-    fj = api.get("channels", part="snippet", forHandle=FAN_HANDLE)
-    fan = fj["items"][0]
-    fan_id, fan_pub = fan["id"], fan["snippet"].get("publishedAt", "")
-    chans = [OFFICIAL, fan_id] + list(a.topic)
-
-    videos = []
-    for ci, cid in enumerate(chans):
-        print(f"채널 {cid} (c={ci})")
-        videos += fetch_channel_videos(api, cid, ci, holder)
-    videos.sort(key=lambda v: (v["p"], v["id"]))
+        videos = []
+        for ci, cid in enumerate(chans):
+            print(f"채널 {cid} (c={ci})")
+            videos += fetch_channel_videos(api, cid, ci, holder)
+        videos.sort(key=lambda v: (v["p"], v["id"]))
+        files, total, sbytes, bbytes = write_thumbs(videos)
     counts = {}
     for v in videos:
         counts[v["k"]] = counts.get(v["k"], 0) + 1
 
-    files, total, sbytes, bbytes = write_thumbs(videos)
-
-    # comebacks: existing candidates file wins, else all mv (to be confirmed in Task 11)
-    cpath = os.path.join(DATA, "comebacks.json")
+    # comebacks: an existing data/comebacks.json (user-confirmed) wins, else title-track MV candidates
     if os.path.exists(cpath):
         with open(cpath, encoding="utf-8") as f:
             comebacks = json.load(f)
     else:
-        comebacks = [{"date": str(kst_date(v["p"])), "title": v["t"], "id": v["id"]}
-                     for v in videos if v["k"] == "mv" and v["c"] == 0]
+        comebacks = comeback_candidates(videos)
         dump(cpath, comebacks)
 
     tpath = a.tracker or newest_tracker_db()
@@ -410,7 +482,7 @@ def main():
         extra.update(tr)
     else:
         print("트래커 DB 없음 - rel/fanCh/nofeat 생략")
-        extra.update({"rel": [], "fanCh": [], "nofeat": []})
+        extra.update({"rel": [], "relV": [], "fanCh": [], "nofeat": []})
 
     built = dt.datetime.now(KST).replace(microsecond=0).isoformat()
     sprite = {"w": SPRITE_W, "h": SPRITE_H, "cols": SPRITE_COLS, "per": SPRITE_PER, "files": files}
@@ -421,7 +493,7 @@ def main():
     print("---- 요약 ----")
     print("종류별:", counts)
     print("공식(c=0):", sum(1 for v in videos if v["c"] == 0), "/ 전체:", len(videos))
-    print(f"API 쿼터 사용: {api.units} units (한도 {QUOTA_LIMIT})")
+    print(f"API 쿼터 사용: {api.units if api else 0} units (한도 {QUOTA_LIMIT})")
     print(f"워치 페이지 요청: {holder[0].n if holder[0] else 0}")
     print(f"썸네일 합계 {total} bytes (sprite {sbytes}, big {bbytes}) / 한도 {BUDGET}")
     print(f"rel={len(extra['rel'])} fanCh={len(extra['fanCh'])} nofeat={len(extra['nofeat'])}")
