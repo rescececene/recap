@@ -43,6 +43,7 @@ BUDGET = 8 * 1024 * 1024
 QUOTA_LIMIT = 150
 TRACKER_ROOT = r"C:\Users\kbs\shorts-watch\data\backup"
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 
@@ -439,6 +440,8 @@ def main():
         files = old["sprite"]["files"]
         total = sbytes = bbytes = 0
         for root, _, names in os.walk(os.path.join(DATA, "thumbs")):
+            if os.path.basename(root) == "story":  # story thumbs are build_story's, not part of the sprite budget
+                continue
             for n in names:
                 sz = os.path.getsize(os.path.join(root, n))
                 total += sz
@@ -489,6 +492,10 @@ def main():
     cat = pack(built, OFFICIAL, videos, sprite, comebacks, a.topic, extra)
     dump(os.path.join(DATA, "catalog.json"), cat)
     dump(os.path.join(DATA, "events.json"), build_events(videos, fan_pub))
+    import build_story  # re-apply story rel + birthdays (no-op without data/story.json), so --offline keeps them
+    sr = build_story.merge_into_data(DATA)
+    if sr:
+        print(f"스토리 병합: rel +{sr[0]}, 생일 +{sr[1]}")
 
     print("---- 요약 ----")
     print("종류별:", counts)
