@@ -3,7 +3,7 @@
 // and the filtered rows stream through fflate's Zlib, so the whole image never sits in memory uncompressed.
 // bits < 8 rounds each channel to `bits` of precision: visually near-lossless at 7, and it removes the noisy
 // low bits that make PNG large.
-import { Zlib } from '../../vendor/fflate.js?v=20261202f';
+import { Zlib } from '../../vendor/fflate.js?v=20261202g';
 
 const CRC = new Int32Array(256);
 for (let n = 0; n < 256; n++) {

@@ -1,6 +1,6 @@
 // Spec 7-2 extra fields (topics 18-34). Called by computeStats with its shared context.
-import { membersIn, isFancam, isResceneQuery, MEMBERS } from './classify.js?v=20261202f';
-import { DAY_MS, dayNum, dayStr, dateStr, dayStart, clockStr, hourOf, weekdayOf, dayNumOfStr } from './kst.js?v=20261202f';
+import { membersIn, isFancam, isResceneQuery, MEMBERS } from './classify.js?v=20261202g';
+import { DAY_MS, dayNum, dayStr, dateStr, dayStart, clockStr, hourOf, weekdayOf, dayNumOfStr } from './kst.js?v=20261202g';
 
 const BINGE_GAP_MS = 30 * 60e3;
 const BINGE_MIN = 3;
