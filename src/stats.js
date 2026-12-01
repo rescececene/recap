@@ -19,8 +19,8 @@ const byCountThenId = (a, b) => b.count - a.count || (a.id < b.id ? -1 : a.id > 
 export function inferredMembers(title) {
   const t = String(title ?? '')
     .replace(/\bMAY(?=\s*\d)/g, ' ')
-    .replace(/(?<=\d\s*)MAY\b/g, ' ')
-    .replace(/(?<=\b(?:of|in)\s+)MAY\b/gi, ' ');
+    .replace(/(\d\s*)MAY\b/g, '$1 ')
+    .replace(/(\b(?:of|in)\s+)MAY\b/gi, '$1 ');
   return membersIn(t);
 }
 

@@ -14,8 +14,8 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 const SHOWS = [
   ['M COUNTDOWN', /m\s?countdown|엠카/i],
-  ['음악중심', /음악중심|(?<![가-힣])음중/],
-  ['인기가요', /인기가요|(?<![가-힣])인가(?![요은이를가의에])/],
+  ['음악중심', /음악중심|(?:^|[^가-힣])음중/],
+  ['인기가요', /인기가요|(?:^|[^가-힣])인가(?![요은이를가의에])/],
   ['뮤직뱅크', /뮤직뱅크|뮤뱅/],
   ['쇼챔피언', /쇼챔피언|쇼챔/],
   ['더쇼', /더쇼|the\s?show(?![a-z])/i],
@@ -23,12 +23,27 @@ const SHOWS = [
 const showOf = (text) => SHOWS.find(([, re]) => re.test(text))?.[0] ?? null;
 
 // A ' closes a quote only when not between two letters (contractions); an opening ' must not follow a letter.
-const APOS = "(?<![A-Za-z0-9가-힣])'((?:[^']|(?<=[A-Za-z])'(?=[A-Za-z])){2,}?)'(?![A-Za-z])";
-const EXTRACT_QUOTES = new RegExp(`${APOS}|‘([^’]{2,})’|(?<![A-Za-z0-9가-힣])"([^"]{2,})"`, 'g');
+// No lookbehind anywhere (Safari before 16.4 cannot parse one): a ' inside the quote is written as letter + ' (+ letter ahead),
+// and the "must not follow a letter" rule is checked in quotedIn for the groups that start with ' or ".
+const APOS = "'((?:[^']|[A-Za-z]'(?=[A-Za-z])){2,}?)'(?![A-Za-z])";
+const EXTRACT_QUOTES = new RegExp(`${APOS}|‘([^’]{2,})’|"([^"]{2,})"`, 'g');
 const SEGMENT_QUOTES = new RegExp(`${APOS}|‘([^’]+)’|"([^"]+)"|「([^」]+)」|\\[([^\\]]+)\\]`, 'g');
-const quotedIn = (title, re) => [...title.matchAll(re)].map((m) => m.slice(1).find((x) => x !== undefined).trim()).filter((x) => x.length >= 2);
+const WORDCH = /[A-Za-z0-9가-힣]/;
+/** Quoted pieces of a title. guarded: the capture groups whose opening mark must not follow a letter, digit or Hangul. */
+function quotedIn(title, re, guarded) {
+  const r = new RegExp(re.source, re.flags);
+  const out = [];
+  for (let m; (m = r.exec(title));) {
+    if (m.index > 0 && guarded.some((g) => m[g] !== undefined) && WORDCH.test(title[m.index - 1])) { r.lastIndex = m.index + 1; continue; }
+    const q = m.slice(1).find((x) => x !== undefined).trim();
+    if (q.length >= 2) out.push(q);
+  }
+  return out;
+}
+const EXTRACT_GUARD = [1, 3];
+const SEGMENT_GUARD = [1];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const wordRe = (s, flags) => new RegExp(`(?<![A-Za-z0-9])${esc(s).replace(/ +/g, ' +')}(?![A-Za-z0-9])`, flags);
+const wordRe = (s, flags) => new RegExp(`(?:^|[^A-Za-z0-9])${esc(s).replace(/ +/g, ' +')}(?![A-Za-z0-9])`, flags);
 
 /** Does a title count for the song? Hangul names: substring. ASCII names: inside a quote pair (any case),
  * or a standalone word with the official capitalization / ALL CAPS (never plain lowercase). */
@@ -37,7 +52,7 @@ function songCounter(name, low) {
   const inQuote = wordRe(name, 'i');
   const exact = wordRe(name, '');
   const upper = wordRe(name.toUpperCase(), '');
-  return (t) => quotedIn(t, SEGMENT_QUOTES).some((q) => inQuote.test(q)) || exact.test(t) || upper.test(t);
+  return (t) => quotedIn(t, SEGMENT_QUOTES, SEGMENT_GUARD).some((q) => inQuote.test(q)) || exact.test(t) || upper.test(t);
 }
 
 const asc = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -134,7 +149,7 @@ export function computeMore(ctx) {
   const names = new Map();
   for (const v of cat.videos) {
     if (!v.official || v.kind !== 'mv') continue;
-    for (const n of quotedIn(v.title, EXTRACT_QUOTES)) if (!names.has(n.toLowerCase())) names.set(n.toLowerCase(), n);
+    for (const n of quotedIn(v.title, EXTRACT_QUOTES, EXTRACT_GUARD)) if (!names.has(n.toLowerCase())) names.set(n.toLowerCase(), n);
   }
   let song = null;
   for (const [low, name] of names) {

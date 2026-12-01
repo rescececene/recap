@@ -13,7 +13,8 @@ export const RESCENE_CLUES = /안원잘부|거제야호|백화요란|러브\s?�
 
 const KO_NAMES = ['원이', '리브', '미나미', '메이', '제나'];
 export const MEMBERS = KO_NAMES;
-const KO_RE = /(?<![가-힣])(원이|리브|미나미|메이|제나)(?=$|[^가-힣]|(?:이랑|랑|이가|가|의|는|은|를|을|와|과|도|만|한테|에게|님|씨)(?:$|[^가-힣]))/g;
+// No lookbehind (Safari before 16.4 cannot parse one): a hit that follows a Hangul letter is skipped in membersIn.
+const KO_RE = /(원이|리브|미나미|메이|제나)(?=$|[^가-힣]|(?:이랑|랑|이가|가|의|는|은|를|을|와|과|도|만|한테|에게|님|씨)(?:$|[^가-힣]))/g;
 const EN_RE = /\b(WONI|Woni|LIV|MINAMI|Minami|MAY|ZENA|Zena)\b/g;
 const EN_TO_KO = { WONI: '원이', Woni: '원이', LIV: '리브', MINAMI: '미나미', Minami: '미나미', MAY: '메이', ZENA: '제나', Zena: '제나' };
 
@@ -21,7 +22,11 @@ const EN_TO_KO = { WONI: '원이', Woni: '원이', LIV: '리브', MINAMI: '미�
 export function membersIn(title) {
   const s = String(title ?? '');
   const found = new Set();
-  for (const m of s.matchAll(KO_RE)) found.add(m[1]);
+  KO_RE.lastIndex = 0;
+  for (let m; (m = KO_RE.exec(s));) {
+    if (m.index > 0 && /[가-힣]/.test(s[m.index - 1])) { KO_RE.lastIndex = m.index + 1; continue; }
+    found.add(m[1]);
+  }
   for (const m of s.matchAll(EN_RE)) found.add(EN_TO_KO[m[1]]);
   return KO_NAMES.filter((n) => found.has(n));
 }

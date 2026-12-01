@@ -117,14 +117,14 @@ export function wrapText(measure, f, s, maxW, maxLines = 3, ls = 0) {
 /** Like wrapText, but lines of similar length (CSS text-wrap: balance) when it needs 2+ lines without cutting. */
 export function wrapBalanced(measure, f, s, maxW, maxLines = 3, ls = 0) {
   const base = wrapText(measure, f, s, maxW, maxLines, ls);
-  if (base.length < 2 || base.at(-1).endsWith('…')) return base;
+  if (base.length < 2 || base[base.length - 1].endsWith('…')) return base;
   let lo = maxW * 0.4;
   let hi = maxW;
   let best = base;
   for (let i = 0; i < 14; i++) {
     const mid = (lo + hi) / 2;
     const t = wrapText(measure, f, s, mid, maxLines, ls);
-    if (t.length === base.length && !t.at(-1).endsWith('…')) { best = t; hi = mid; } else lo = mid;
+    if (t.length === base.length && !t[t.length - 1].endsWith('…')) { best = t; hi = mid; } else lo = mid;
   }
   return best;
 }
