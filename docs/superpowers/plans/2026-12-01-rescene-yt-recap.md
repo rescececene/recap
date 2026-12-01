@@ -19,7 +19,7 @@
 - YouTube Music entries (`header` 'YouTube Music' / host `music.youtube.com`) never count in YouTube sections; only in the Music section. The RESCENE share denominator is YouTube (non-Music) watches.
 - Same record + same period ⇒ same lines (seeded, no `Math.random`).
 - Copy: 반말, short, dry DC tone; tease only the fan; never the members, the group or other fans. Banned anywhere in copy: 욕설 (`ㅅㅂ 시발 씨발 병신 좆 존나 지랄`), 탈덕, AI-ish phrases (`여정`, `특별한 순간`, `함께한 시간`), the em dash `—`. No facts that are not in the record or the catalog.
-- Data collection (Task 2 only): YouTube Data API with env `YT_API_KEY` (never print it, never write it to a file); endpoints `channels`, `playlistItems`, `videos` only — **never `search.list`**; ≤ 100 units per build. Watch pages only for `isLiveContent`, after checking robots.txt, default Python UA, ≤ 1 request/s. Thumbnails from `i.ytimg.com`.
+- Data collection (Task 2 only): YouTube Data API with env `YT_API_KEY` (never print it, never write it to a file); endpoints `channels`, `playlistItems`, `videos` only — **never `search.list`**; ≤ 150 units per build. Watch pages only for `isLiveContent`, after checking robots.txt, default Python UA, ≤ 1 request/s. Thumbnails from `i.ytimg.com`.
 - The user's real Takeout never enters git (`private/`, `.gitignore` already covers zips and history files).
 - Cache busting: every module specifier and the `app.js` script tag carry `?v=<VERSION>`; `tools/release.py` bumps them all.
 - Tests and E2E are silent (Playwright muted). Python is `py -3 -X utf8` (`python3` is a fake stub). Write tool/Bash descriptions in Korean when a live progress screen is used.
@@ -137,7 +137,11 @@ test('en nnbsp', () => assert.match(htmlItems([{kind:'watch',t:kst(2026,1,1,0,5)
  "videos":[{"id":"…","t":"title","p":1711411200,"d":215,"k":"mv","ls":0,"le":0,"s":0,"b":1}],
  "comebacks":[{"date":"2024-03-26","title":"…","id":"…"}]}
 ```
-`p`/`ls`/`le` are epoch seconds (0 = none); `s` = sprite slot (`sheet = floor(s/per)`); `b` = big thumb exists. CLI: `py -3 -X utf8 tools/build_catalog.py [--topic UC…] [--tracker PATH]`.
+`p`/`ls`/`le` are epoch seconds (0 = none); `s` = sprite slot (`sheet = floor(s/per)`); `b` = big thumb exists; `v` = view count (videos.list `statistics`, snapshot at build time); `c` = channel index into `"chans": ["UCtKtCiaWRz-d3EZn2xd1mdA", "<안원잘부 id>"]`.
+
+**Second RESCENE channel (안원잘부):** '안녕하세요원이입니다잘부탁드립니다', handle `@helloiamwoninicetomeetyou` — resolve with `channels.list forHandle=helloiamwoninicetomeetyou`, include all its uploads with `c: 1` (same fields). It is RESCENE content but not the official channel: 정주행률 counts `c: 0` only.
+
+**Event candidates:** write `data/events.json` = `[{"date":"YYYY-MM-DD","kind":"debut|comeback|channel|showcase|birthday|milestone","title":"…","id":"…"|null,"confirmed":false}]` with: debut = earliest official `mv` publish date; one `comeback` per official `mv` publish date; `channel` = 안원잘부 channel `publishedAt`; `milestone` 데뷔 1000일 = debut + 999 days. Everything `confirmed:false` (the user confirms in Task 11). Birthdays are not guessed — left for Task 11. CLI: `py -3 -X utf8 tools/build_catalog.py [--topic UC…] [--tracker PATH]`.
 
 **Shorts-tracker additions** (user: "쇼츠추적기처럼 #리센느 #메이 이런 리센느 관련 영상인지 찾으려는 거였어"): read the tracker DB read-only (`--tracker`, default the newest `C:\Users\kbs\shorts-watch\data\backup\<date>\data\shorts.db`; open with `file:…?mode=ro`, never write) and add three fields to `catalog.json`:
 - `"rel": ["id", …]` — every tracker video whose `judge1.data.about_rescene` is true (26,318 on 2026-12-01), minus ids already in `videos`.
@@ -216,8 +220,8 @@ Rules: a Blob whose first bytes are `PK` is a zip; inside, read only entries end
 
 **Interfaces — Produces:**
 - `loadCatalog(json): Catalog`
-- `loadCatalog` also builds `cat.related: Set<string>` (from `rel`), `cat.fanChannels: Set<string>` (from `fanCh`), `cat.noFeature: Set<string>` (from `nofeat`).
-- `isRescene(w: Watch, cat): boolean` = `cat.byId.has(w.id) || cat.related.has(w.id) || w.chId === cat.channelId || cat.fanChannels.has(w.chId) || /rescene|리센느/i.test(w.title) || /rescene|리센느/i.test(w.ch ?? '') || (membersIn(w.title).length >= 2) || (membersIn(w.title).length === 1 && RESCENE_CLUES.test(w.title))` where `RESCENE_CLUES` is a regex of RESCENE song titles and fandom words chosen from the tracker's related titles (record the list and where it came from in a comment).
+- `loadCatalog` also builds `cat.related: Set<string>` (from `rel`), `cat.fanChannels: Set<string>` (from `fanCh`), `cat.noFeature: Set<string>` (from `nofeat`), `cat.channels: Set<string>` (all of `chans`), and gives each `Video` `views: number` (from `v`) and `official: boolean` (`c === 0`).
+- `isRescene(w: Watch, cat): boolean` = `cat.byId.has(w.id) || cat.related.has(w.id) || cat.channels.has(w.chId) || cat.fanChannels.has(w.chId) || /rescene|리센느/i.test(w.title) || /rescene|리센느/i.test(w.ch ?? '') || (membersIn(w.title).length >= 2) || (membersIn(w.title).length === 1 && RESCENE_CLUES.test(w.title))` where `RESCENE_CLUES` is a regex of RESCENE song titles and fandom words chosen from the tracker's related titles (record the list and where it came from in a comment).
 - `canFeature(id, cat): boolean` = `!cat.noFeature.has(id)` — Stats must skip non-featurable ids when picking anything shown by title (top3, fancam, first, peak release, yearVideo, lowest-view, etc.), while still counting them.
 - `isResceneMusic(w, cat): boolean` = `w.music && (cat.byId.has(w.id) || cat.topicIds.has(w.chId) || /rescene|리센느/i.test(w.ch ?? '') || /rescene|리센느/i.test(w.title))`
 - `membersIn(title): string[]` — names `원이 리브 미나미 메이 제나` in that order, unique. Korean: `(?<![가-힣])(원이|리브|미나미|메이|제나)(?=$|[^가-힣]|(?:이랑|랑|이가|가|의|는|은|를|을|와|과|도|만|한테|에게|님|씨)(?:$|[^가-힣]))`. English: `\b(WONI|Woni|LIV|MINAMI|Minami|MAY|ZENA|Zena)\b` (LIV and MAY uppercase only).
