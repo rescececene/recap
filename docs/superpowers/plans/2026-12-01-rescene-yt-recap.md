@@ -373,7 +373,26 @@ Tone: spec examples — "이 정도면 채널 관리자 아니냐", "이쯤 되�
 
 ---
 
-### Task 9: Assets and sections in the chosen style
+### Task 9a: Real-map panels (build time) — added 12-01 23:4x, replaces the old Task 9's look
+
+The user chose the **real-map** design: draft `C:\Users\kbs\Desktop\리센느결산_시안4\R2B_v4_실제지도.jpg`, source + notes `lab/drafts5/v4/` (build.py, NOTES.md with panel coordinates/zoom/bearing and the date→panel mapping), real-map renderer `lab/drafts5/realmap/` (MapLibre GL + OpenFreeMap, custom premium palette). Title '26년 너튜브 결산 · 리센느편'.
+
+**Files:** Create `tools/render_map_panels.py` (+ `tools/map_panel.html`), Test `tools/test_render_map_panels.py`; Output `data/maps/<key>.jpg` (q≈82) + `data/maps/places.json`.
+**Interfaces — Produces** `data/maps/places.json` = `[{"key","name","from":"YYYY-MM-DD","to":"YYYY-MM-DD","img":"maps/<key>.jpg","w":1000,"h":<px>,"place":{"x","y"},"route":[[x,y],…]}]` in time order: one tall panel per real place from the v4 NOTES (서울 강북 · 타이베이 · 거제 · 상암 · 오사카 · 고척), each tall enough (≥ 4,000px) that the runtime can crop the height it needs; `route` = a smooth polyline in panel pixels passing through `place` from top edge to bottom edge. Everything identical for every visitor. OpenFreeMap terms: attribution 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' (drawn at runtime per panel), ≤ 4 parallel requests, unique honest User-Agent, total ≤ 3,000 tiles. Total `data/maps` ≤ 4 MB.
+- [ ] Tests (places.json schema, every img exists and matches h, route starts at y=0 and ends at y=h, budget) → render → tests pass → commit.
+
+### Task 9b: Recap image layout + drawing (runtime, v4 design)
+
+**Files:** Create `src/render/assets.js`, `src/render/layout.js`, `src/render/draw.js` (primitives), `src/render/sections.js`; Test `tests/sections.test.mjs`.
+**Interfaces:**
+- Consumes: `Stats` (incl. `others`, `entryEra`, `thatDay`, `todo`), `lineFor(card, stats, seed)` + `chooseTitle` (Task 7), `seedOf`, `data/story.json`, `data/maps/places.json` (Task 9a — until it lands, use a plain paper placeholder of the same size), catalog sprites/big/story thumbs, `composeJpeg`/`Section` (Task 8).
+- Produces: `loadAssets(base): Promise<Assets>` (loads ALL map panels, sprite sheets, big + story thumbs and fonts — identical for every visitor); `buildSections(stats, assets, opts: {seed, hideOthers: boolean}): Section[]`.
+Layout (follow the v4 draft and lab/drafts5/v4/build.py): header (period 'all' → '너튜브 결산 · 리센느편 · 입덕부터', '2026' → '26년 너튜브 결산 · 리센느편') → for each place panel whose date range overlaps the period: a crop of the panel tall enough for its content, the vermilion route along `route`, the place label, story markers in that range as **text-only** map labels with the 그날의 나 note ('그날 나: 14개' / '바로 봄 22:04'), and the fan's stops in that range as tinted blocks (big vermilion numeral, the stop's own video photo with white keyline and caption, one seeded hand-drawn red circle + arrow + short gallery-voice annotation, the `lineFor` line) → between places a paper travel band with a dashed line and '서울 → 타이베이 · 직선 약 1,490km' → data gags as overlays: 47-ring spiral (top3[0]), dark 휴덕 tunnel band (hiatus, never covering another place's label), 41-car jam (binge), night palette (dawn), 1000일 sign at the end → totals table (numbers in vermilion, one red circle) → 칭호 block + '입덕 기수' badge → closing line → legend → per-panel attribution + '예시' marks only when `stats.example`. 바람 지수 block unless `opts.hideOthers`. Never draw a title/thumbnail for a non-featurable id; no footprint glyphs; text ≥ 34px (map labels ≥ 24px, attribution ≥ 18px); deterministic for the same stats+seed.
+- [ ] Tests with a mock ctx on three fixtures (full / little / period 2026): heights positive and deterministic; no drawn string contains 'undefined', 'NaN', 'null', '{', '}'; font-size rules; gags only when their data exists; hideOthers removes the 바람 지수 block; no drawImage with a null image.
+- [ ] Visual check: render the full fixture in Chromium via a tiny harness page (`tools/render_fixture.html` + Playwright, muted) to `C:\Users\kbs\Desktop\리센느결산_시안4\런타임_첫그림.jpg` and compare with the v4 draft by eye; fix until it reads the same.
+- [ ] Commit.
+
+### Task 9 (old — superseded by 9a/9b; kept for history): Assets and sections in the chosen style
 
 **Blocked until the user picks A, B or C from `C:\Users\kbs\Desktop\리센느결산_시안` (sources in `lab/drafts/`).** Follow the chosen draft's look; keep everything Canvas-2D-drawable.
 
@@ -395,7 +414,13 @@ Tone: spec examples — "이 정도면 채널 관리자 아니냐", "이쯤 되�
 
 ---
 
-### Task 10: Page, worker, example
+### Task 10 (v2, 12-01 23:4x): Mobile page screens, worker, guide, 도장깨기
+
+Supersedes the copy and flow below where they differ. Name everywhere: **'26년 너튜브 결산(리센느편)'** (og title too). Default period **2026**, toggle [입덕부터 전체]. Mobile-first screens (390px): ① 첫 화면 — name, one line ('내 유튜브 기록으로 그리는 리센느 지도'), the example image preview, [시작] ② 받는 법 — button [구글 테이크아웃 열기] → `https://takeout.google.com/settings/takeout/custom/youtube` (opens only-YouTube selection; no '모두 선택 해제' step), steps + FAQ from `C:\Users\kbs\Desktop\테이크아웃_안내_초안.md` (keep [사진] placeholders hidden until screenshots exist), ③ 파일 넣기 (zip as is) ④ 만드는 중 (progress + remaining time) ⑤ 결과 — the long image, [그림 저장] / [공유], [2026] ↔ [입덕부터 전체], [바람 지수 숨기기] (re-renders with hideOthers), and **도장깨기**: '아직 안 본 공식 영상 N개' list from `stats.todo` (thumbnail from the sprite, title, views), first 20 + [더 보기], each row a link to `https://www.youtube.com/watch?v=<id>` (target _blank). In-app browser banner only when detected (KAKAOTALK / NAVER / Instagram / FBAN|FBAV / Line / dcinside UA): Kakao → `kakaotalk://web/openExternal?url=…`; Android → `intent://<host><path>#Intent;scheme=https;end`; iPhone others → '오른쪽 위 ⋯ → Safari로 열기' + [주소 복사]. Visual language = the v4 map (paper, ink green, vermilion, serif). No analytics, no external requests at runtime except the user's own clicks.
+- Interfaces: `src/worker.js` (read + stats for both periods; message protocol as below), `app.js` uses `loadAssets`, `buildSections(stats, assets, {seed, hideOthers})`, `composeJpeg`.
+- Tests: E2E in Task 11.
+
+### Task 10 (old): Page, worker, example
 
 **Files:**
 - Create: `index.html`, `style.css`, `app.js`, `src/worker.js`, `data/example.json`, `tools/make_example.py`, `og.jpg`, `ex/preview.jpg`, `.nojekyll`
