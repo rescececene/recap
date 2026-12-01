@@ -1,0 +1,11 @@
+# 시안·실험 (멤버 사진·썸네일 원본이 들어감)
+lab/
+# 사용자 개인 기록 — 절대 올리지 않음
+private/
+*.zip
+**/watch-history*.json
+**/watch-history*.html
+**/시청 기록*
+**/검색 기록*
+node_modules/
+__pycache__/
