@@ -16,7 +16,12 @@ for (let i = 0; i < 900; i++) {
   const t = start + Math.floor(rnd() * (end - start));
   watches.push({ t, id: v.id, title: v.title, ch: 'RESCENE', chId: cat.chans[0], music: false });
 }
-for (let i = 0; i < 700; i++) watches.push({ t: start + Math.floor(rnd() * (end - start)), id: `x${i % 60}`, title: 'misc', ch: 'x', chId: 'UCx', music: false });
+// other channels: made-up, plausible names (the 바람 지수 block prints them), skewed so one clearly leads
+const OTHER = ['게임 방송', '고양이 영상 모음', '요리 채널', '여행 브이로그', '뉴스 요약'];
+for (let i = 0; i < 700; i++) {
+  const k = Math.floor(Math.pow(rnd(), 1.8) * OTHER.length);
+  watches.push({ t: start + Math.floor(rnd() * (end - start)), id: `x${i % 60}`, title: 'misc', ch: OTHER[k], chId: `UCx${k}`, music: false });
+}
 const data = { watches, searches: [], skipped: { ad: 0, removed: 0, date: 0, other: 0 }, items: watches.length };
 const s = computeStats(data, cat, { period: '2026', today: kst(2026, 12, 1, 12), events: rd('events.json'), eras: rd('eras.json'), story: rd('story.json') });
 if (s.todo) s.todo.items = s.todo.items.slice(0, 60); // total stays; the page shows the first 20 + more
