@@ -155,6 +155,135 @@ class T(unittest.TestCase):
         for i in s["ids"]:
             self.assertTrue(i in ok or i in nofeat, i)
 
+    @staticmethod
+    def ev(date, title, place, group, vids=(), **kw):
+        m = {"date": date, "kind": "stage", "title": title, "note": place + "에서 열린 무대. 둘째 문장.", "place": place,
+             "group": group, "source": "namu " + title,
+             "videos": [{"id": i, "title": "t" + i, "channel": "c", "published": date, "views": n, "x": 1}
+                        for i, n in vids]}
+        m.update(kw)
+        return m
+
+    def cands(self):
+        e = self.ev
+        return [e("2026-08-09", "쿠팡플레이 시리즈", "서울월드컵경기장", "big", [("s1", 50), ("s2", 5)]),
+                e("2026-05-08", "KCON", "마쿠하리 멧세", "big", [("u1", 9)], uncertain=True, uncertain_why="w"),
+                e("2025-05-16", "서강대 대동제", "서강대학교", "univ", [("f1", 10)]),
+                e("2025-05-13", "남서울대 대동제", "남서울대학교", "univ"),
+                e("2025-06-04", "목포대 축제", "국립목포대학교", "univ", [("f2", 30), ("f3", 20), ("f4", 40)]),
+                e("2025-05-28", "임석대동제", "동국대학교 WISE캠퍼스", "univ", [("f5", 1)]),
+                e("2025-09-10", "연합축제", "충남대학교 농업생명과학대학 운동장", "univ"),
+                e("2025-10-23", "기념식", "동아대학교 승학캠퍼스 뉴턴공원 일대", "univ", [("f2", 30)]),
+                e("2026-07-01", "여름 축제", "한양대학교 ERICA 대운동장", "univ", uncertain=True)]
+
+    def test_events_uncertain_skipped_and_stage_shape(self):
+        markers, sources, skipped = bs.build_events(self.cands())
+        self.assertEqual([m["title"] for m in skipped], ["KCON", "여름 축제"])
+        ids = {v["id"] for m in markers for v in m["videos"]}
+        self.assertNotIn("u1", ids)
+        st = [m for m in markers if m["kind"] == "stage"]
+        self.assertEqual(len(st), 1)
+        self.assertEqual(set(st[0]), {"date", "kind", "title", "note", "place", "videos"})
+        self.assertEqual(st[0]["note"], "서울월드컵경기장에서 열린 무대.")
+        self.assertEqual(set(st[0]["videos"][0]), {"id", "title", "channel", "published", "views"})
+        self.assertEqual(len(sources), 7)
+        self.assertNotIn("KCON", [s["title"] for s in sources])
+
+    def test_festivals_grouped_per_season_all_items(self):
+        markers, _, _ = bs.build_events(self.cands())
+        fest = [m for m in markers if m["kind"] == "festivals"]
+        self.assertEqual([m["title"] for m in fest], ["2025 봄 대학 축제 · 4곳", "2025 가을 대학 축제 · 2곳"])
+        spring, fall = fest
+        self.assertEqual(spring["date"], "2025-05-13")
+        self.assertEqual(spring["note"], "남서울대학교 · 서강대학교 · 동국대학교 WISE캠퍼스 · 국립목포대학교")
+        self.assertEqual([i["date"] for i in spring["items"]], ["2025-05-13", "2025-05-16", "2025-05-28", "2025-06-04"])
+        self.assertEqual(set(spring["items"][0]), {"date", "place", "title", "videos"})
+        self.assertEqual([v["id"] for v in spring["videos"]], ["f4", "f2", "f3"])  # top 3 by views
+        self.assertEqual([v["id"] for v in spring["items"][3]["videos"]], ["f2", "f3", "f4"])
+        self.assertEqual(fall["note"], "충남대학교 · 동아대학교 승학캠퍼스")
+        self.assertEqual(bs.season_of("2026-07-11"), ("2026", "여름"))
+        self.assertEqual(bs.season_of("2025-12-02"), ("2025", "겨울"))
+        self.assertEqual([(m["date"], m["kind"]) for m in markers], sorted((m["date"], m["kind"]) for m in markers))
+
+    def _data(self, d, t):
+        from PIL import Image
+        import random
+        rnd = random.Random(2)
+        os.makedirs(os.path.join(d, "thumbs", "story"))
+        story = [mk("2025-01-01", "meme", "a", "n", ["o1"]), mk("2026-12-01", "meme", "b", "n", ["f1"])]
+        for n, o in (("story", story), ("story_sources", [{"date": "2025-01-01", "title": "a", "source": "x"}]),
+                     ("catalog", {"videos": [], "rel": [], "relV": [], "nofeat": ["f5"]}), ("events", [])):
+            with open(os.path.join(d, n + ".json"), "w", encoding="utf-8") as f:
+                json.dump(o, f)
+        for i in ("s1", "s2", "f1", "f2", "f3", "f4", "f5", "u1"):
+            im = Image.new("RGB", (480, 270))
+            im.putdata([(rnd.randrange(256),) * 3 for _ in range(480 * 270)])
+            im.save(os.path.join(t, i + ".jpg"), "JPEG", quality=30)
+        for i in ("o1", "f1"):
+            with open(os.path.join(d, "thumbs", "story", i + ".jpg"), "wb") as f:
+                f.write(b"x" * 100)
+
+    @staticmethod
+    def _read(p):
+        with open(p, "rb") as f:
+            return f.read()
+
+    def test_apply_events_idempotent_and_rel(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as t:
+            self._data(d, t)
+            r1 = bs.apply_events(self.cands(), t, d)
+            self.assertEqual((r1["stages"], r1["groups"], r1["festivals"], len(r1["skipped"])), (1, 2, 6, 2))
+            self.assertEqual((r1["missing"], r1["trimmed"]), ([], 0))
+            self.assertEqual(bs.merge_into_data(d), (7, 0))  # o1 f1 f2 f3 f4 s1 s2; f5 is nofeat
+            names = ("story.json", "story_sources.json", "catalog.json")
+            snap = {n: self._read(os.path.join(d, n)) for n in names}
+            files = sorted(os.listdir(os.path.join(d, "thumbs", "story")))
+            self.assertEqual(files, [i + ".jpg" for i in ("f1", "f2", "f3", "f4", "f5", "o1", "s1", "s2")])
+            r2 = bs.apply_events(self.cands(), t, d)
+            self.assertEqual(bs.merge_into_data(d), (0, 0))
+            self.assertEqual(r2["thumbs"], r1["thumbs"])
+            for n, b in snap.items():
+                self.assertEqual(self._read(os.path.join(d, n)), b, n)
+            story = json.loads(snap["story.json"].decode("utf-8"))
+            self.assertEqual(len(story), 5)
+            self.assertEqual([m["date"] for m in story], sorted(m["date"] for m in story))
+            cat = json.loads(snap["catalog.json"].decode("utf-8"))
+            self.assertEqual(dict(zip(cat["rel"], cat["relV"]))["f4"], 40)
+            self.assertNotIn("f5", cat["rel"])
+            self.assertNotIn("u1", cat["rel"])
+
+    def test_apply_events_budget_keeps_top_and_first(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as t:
+            self._data(d, t)
+            one = os.path.getsize(os.path.join(t, "s1.jpg"))
+            r = bs.apply_events(self.cands(), t, d, budget=200 + one * 5)
+            files = sorted(os.listdir(os.path.join(d, "thumbs", "story")))
+            # groups' top videos (f4 f2 f3) + stage's first (s1) + other markers' own thumbs (o1 f1)
+            self.assertEqual(files, [i + ".jpg" for i in ("f1", "f2", "f3", "f4", "o1", "s1")])
+            self.assertEqual(r["trimmed"], 2)
+            self.assertLessEqual(r["thumbs"], 200 + one * 5)
+
+    def test_committed_data_events(self):
+        def load(n):
+            with open(os.path.join(bs.DATA, n), encoding="utf-8") as f:
+                return json.load(f)
+        story, cat = load("story.json"), load("catalog.json")
+        fest = [m for m in story if m["kind"] == "festivals"]
+        stages = [m for m in story if m["kind"] == "stage"]
+        self.assertEqual(sum(len(m["items"]) for m in fest), 56)
+        self.assertEqual(len(stages), 21)
+        self.assertTrue(any("쿠팡플레이" in m["title"] for m in stages))
+        self.assertFalse(any(m["title"] in ("K-Hi MELAKA", "KCON JAPAN 2026", "KCON LA 2026") for m in stages))
+        for m in fest:
+            self.assertRegex(m["title"], r"^20\d\d (봄|여름|가을|겨울) 대학 축제 · %d곳$" % len(m["items"]))
+            self.assertEqual(m["date"], m["items"][0]["date"])
+            self.assertLessEqual(len(m["videos"]), 3)
+        ok = {v["id"] for v in cat["videos"]} | set(cat["rel"]) | set(cat["nofeat"])
+        for m in fest + stages:
+            for v in list(m["videos"]) + [v for it in m.get("items", []) for v in it["videos"]]:
+                self.assertIn(v["id"], ok)
+        self.assertLessEqual(bs.thumbs_total(os.path.join(bs.DATA, "thumbs", "story")), bs.THUMB_BUDGET)
+
     def test_thumbs_budget(self):
         from PIL import Image
         import random
