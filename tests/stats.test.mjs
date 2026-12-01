@@ -294,6 +294,7 @@ test('completion: official videos seen over total (whole record), homework', () 
   const s = run([r('MVO', kst(2025, 5, 1)), r('NO', kst(2026, 5, 1))], { period: '2026' }, cat);
   assert.deepEqual(s.completion, { seen: 1, total: 4, homework: { id: 'VO', title: 'VO', views: 500 } });
   assert.equal(run([r('A', kst(2026, 5, 1))]).completion, null);
+  assert.equal(run([mus('MVO', kst(2026, 5, 1), 'x')], {}, cat).completion.seen, 0); // Music ignored
 });
 
 test('onTime: premiere/live within 5 minutes of start', () => {
@@ -314,7 +315,7 @@ test('lowest: smallest known view count among watched (catalog or relViews), fea
 test('backfill: official videos older than first watch that were watched', () => {
   const cat = mkCat({ videos: [V('OLD', { pub: kst(2025, 1, 1) }), V('NEW', { pub: kst(2026, 5, 2) }), V('OLDN', { pub: kst(2025, 1, 1), official: false }), V('OLD2', { pub: kst(2025, 2, 1) })] });
   const w = [r('Z', kst(2026, 5, 1)), r('OLD', kst(2026, 5, 3)), r('OLD', kst(2026, 5, 4)), r('NEW', kst(2026, 5, 5)), r('OLDN', kst(2026, 5, 6)), mus('OLD2', kst(2026, 5, 7), 'x')];
-  assert.equal(run(w, {}, cat).backfill, 2);
+  assert.equal(run(w, {}, cat).backfill, 1); // Music play of OLD2 is not counted
 });
 
 test('anniv: debut/birthday recurrences from first watch to today', () => {
@@ -324,4 +325,13 @@ test('anniv: debut/birthday recurrences from first watch to today', () => {
   assert.deepEqual(run(w, { period: '2026', events }).anniv, { attended: 1, total: 2 });
   assert.equal(run(w, { events: [] }).anniv, null);
   assert.equal(run(w).anniv, null);
+});
+
+test('song: ASCII names match on word boundaries, quotes are real pairs only', () => {
+  const cat = mkCat({ videos: [V('MW', { kind: 'mv', title: "RESCENE 'With' MV" }), V('MD', { kind: 'mv', title: "RESCENE Don't Stop, I can't MV" })] });
+  const w = [r('MW', kst(2026, 5, 1), "RESCENE 'With' MV"), r('A', kst(2026, 5, 2), 'RESCENE Vlog with friends'), r('B', kst(2026, 5, 3), 'RESCENE without you'), r('C', kst(2026, 5, 4), 'RESCENE within'), r('D', kst(2026, 5, 5), 'RESCENE WITH 직캠'), r('E', kst(2026, 5, 6), 'RESCENE with u')];
+  assert.deepEqual(run(w, {}, cat).song, { name: 'With', count: 4, versions: 4 });
+  assert.equal(run(w.slice(0, 3), {}, cat).song, null);
+  const cd = mkCat({ videos: [V('MD', { kind: 'mv', title: "RESCENE Don't Stop, I can't MV" })] });
+  assert.equal(run(rep(5, (i) => r('X', kst(2026, 5, 1 + i), "RESCENE Don't Stop, I can't")), {}, cd).song, null);
 });

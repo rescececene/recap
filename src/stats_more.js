@@ -115,14 +115,15 @@ export function computeMore(ctx) {
   const names = new Map();
   for (const v of cat.videos) {
     if (!v.official || v.kind !== 'mv') continue;
-    for (const m of v.title.matchAll(/'([^']{2,})'|‘([^’]{2,})’|"([^"]{2,})"/g)) {
+    for (const m of v.title.matchAll(/(?<![A-Za-z0-9가-힣])'([^']{2,})'|‘([^’]{2,})’|(?<![A-Za-z0-9가-힣])"([^"]{2,})"/g)) {
       const n = (m[1] ?? m[2] ?? m[3]).trim();
       if (!names.has(n.toLowerCase())) names.set(n.toLowerCase(), n);
     }
   }
   let song = null;
   for (const [low, name] of names) {
-    const hit = R.filter((w) => titleOf(w).toLowerCase().includes(low));
+    const re = /^[a-z0-9 ]+$/.test(low) ? new RegExp(`(?<![a-z0-9])${low.replace(/ +/g, ' +')}(?![a-z0-9])`) : null;
+    const hit = R.filter((w) => { const t = titleOf(w).toLowerCase(); return re ? re.test(t) : t.includes(low); });
     const cand = { name, count: hit.length, versions: new Set(hit.map((w) => w.id)).size };
     if (cand.count >= SONG_MIN && (!song || cand.count > song.count || (cand.count === song.count && cand.versions > song.versions))) song = cand;
   }
@@ -138,7 +139,7 @@ export function computeMore(ctx) {
     : null;
 
   // completion
-  const seenIds = new Set(all.map((w) => w.id));
+  const seenIds = new Set(ctx.yt.map((w) => w.id)); // Music plays never count
   const official = cat.videos.filter((v) => v.official);
   const homeV = official.filter((v) => !seenIds.has(v.id) && v.kind !== 'short' && fe(v.id)).sort((a, b) => b.views - a.views || asc(a.id, b.id))[0];
   const completion = official.length === 0 ? null : {
