@@ -1,11 +1,10 @@
 """End-to-end phone test (Chromium + WebKit, 390x844, DPR 2, muted).
 
-  py -3 -X utf8 tools/e2e.py [--url URL] [--engines chromium,webkit] [--only 1,5,10] [--big N] [--strict]
+  py -3 -X utf8 tools/e2e.py [--url URL] [--engines chromium,webkit] [--only 1,5,10] [--big N]
 
 With no --url the repo is served from a throw-away static server on a free port (port 0).
 Fixtures are generated into a temp dir by tools/e2e_fixtures.mjs and are never committed.
-Checks marked [R] need the real drawing code (Task 9b); with the stubs they may fail. They are
-reported as FAIL(needs renderer) and do not fail the run unless --strict is given.
+Any failing check makes the run exit non-zero.
 Nothing here touches private/ or reads any API key.
 """
 import argparse, functools, http.server, os, re, shutil, subprocess, sys, tempfile, threading, time
@@ -43,8 +42,13 @@ class Static(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Quiet(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        pass  # browsers abort image/worker downloads; not interesting
+
+
 def serve():
-    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Static, directory=ROOT))
+    srv = Quiet(('127.0.0.1', 0), functools.partial(Static, directory=ROOT))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f'http://127.0.0.1:{srv.server_address[1]}/'
 
@@ -129,19 +133,65 @@ def c3_toggle(br, base, fx, eng):
         c.close()
 
 
+def prime(c):
+    """Visit every screen once (example run) so lazy images/fonts/code are loaded before the file is picked."""
+    pg = c.pg
+    pg.click('#go-guide'); pg.click('#go-file')
+    pg.evaluate('window.__recap.ready')
+    pg.goto(c.base); pg.evaluate('window.__recap.ready')
+    pg.click('#go-example')
+    pg.wait_for_selector('#s-result:not([hidden])', timeout=60000)
+    pg.wait_for_function('document.getElementById("out").complete && document.getElementById("busy").hidden')
+    pg.wait_for_timeout(1500)
+    pg.click('#again')
+    pg.wait_for_function('window.__recap.workerReady === true', timeout=30000)
+    pg.wait_for_timeout(1500)  # let the file screen's own background settle too
+
+
+def _zero_after_pick(c, fx):
+    mark = len(c.reqs)
+    c.result(fx['ok'])
+    after = [r for r in c.reqs[mark:] if not r[1].startswith(('blob:', 'data:'))]
+    assert not after, f'requests after file pick: {after[:10]}'
+
+
 def c4_no_upload(br, base, fx, eng):
+    """After a file is chosen the page makes NO network request at all (blob:/data: only).
+    (a) fresh unprimed page, (b) page that already visited every screen."""
     c = Ctx(br, base)
     try:
         c.open()
-        origin = re.match(r'https?://[^/]+', base).group(0)
-        mark = len(c.reqs)
-        c.result(fx['ok'])
-        after = c.reqs[mark:]
-        foreign = [r for r in after if not r[1].startswith(origin) and not r[1].startswith(('blob:', 'data:'))]
-        writes = [r for r in after if r[0] not in ('GET', 'HEAD')]
-        assert not foreign, f'cross-origin requests after file pick: {foreign}'
-        assert not writes, f'non-GET requests after file pick: {writes}'
-        print(f'      ({len(after)} same-origin GETs after pick: page code/data only)')
+        c.pg.wait_for_function('window.__recap.workerReady === true && window.__recap.bgDone === true', timeout=30000)
+        c.pg.wait_for_load_state('networkidle')
+        try:
+            _zero_after_pick(c, fx)
+        except AssertionError as e:
+            raise AssertionError(f'(a) unprimed: {e}')
+    finally:
+        c.close()
+    c = Ctx(br, base)
+    try:
+        c.open(); prime(c)
+        try:
+            _zero_after_pick(c, fx)
+        except AssertionError as e:
+            raise AssertionError(f'(b) primed: {e}')
+    finally:
+        c.close()
+
+
+def c13_worker_requests_visible(br, base, fx, eng):
+    """Probe: a dedicated worker's fetch must show up in the context-level request listener, or check 4 would be blind."""
+    c = Ctx(br, base)
+    try:
+        c.pg.route('**/e2e_probe.js', lambda r: r.fulfill(content_type='text/javascript', body="fetch('/e2e_probe_from_worker').catch(() => {});"))
+        c.pg.goto(base)
+        c.pg.evaluate("new Worker('/e2e_probe.js')")
+        for _ in range(50):
+            if any('e2e_probe_from_worker' in r[1] for r in c.reqs):
+                break
+            c.pg.wait_for_timeout(200)  # pumps Playwright events (time.sleep would not)
+        assert any('e2e_probe_from_worker' in r[1] for r in c.reqs), 'context request listener does not see worker fetches'
     finally:
         c.close()
 
@@ -175,7 +225,7 @@ def c6_errors(br, base, fx, eng):
 def long_example(base_url):
     """data/example.json with every title/name stretched, to stress text wrapping in the drawing."""
     import json, urllib.request
-    with urllib.request.urlopen(base_url + 'data/example.json') as r:
+    with urllib.request.urlopen(base_url + 'data/example.json', timeout=20) as r:
         d = json.loads(r.read().decode('utf8'))
     long = '아주아주 길고 긴 영상 제목이 들어간 경우를 시험하기 위해 일부러 길게 늘린 리센느 영상 제목 ' * 2
 
@@ -279,16 +329,33 @@ def c11_cancel(br, base, fx, eng):
         pg = c.pg
         pg.set_input_files('#file-in', fx['big'])
         pg.wait_for_selector('#s-work:not([hidden])', timeout=30000)
-        time.sleep(0.5)
+        pg.wait_for_function('document.getElementById("work-pct").textContent !== "0"', timeout=30000)  # reading really started
         assert not pg.is_visible('#s-result'), 'big file finished before cancel'
         pg.click('#cancel')
-        assert pg.is_visible('#s-file') and not pg.is_visible('#s-work'), 'did not return to the file screen'
-        time.sleep(4)  # a leaked worker would eventually post 'done' and flip the screen
+        pg.wait_for_selector('#s-file:not([hidden])', timeout=5000)
+        assert not pg.is_visible('#s-work'), 'work screen still visible'
+        # a leaked worker would keep posting progress / finally 'done': watch the screens for a while
+        pg.wait_for_function('window.__recap.workerReady === true', timeout=30000)  # a fresh spare worker is armed
+        pg.wait_for_timeout(3000)
         assert pg.is_visible('#s-file') and not pg.is_visible('#s-result') and not pg.is_visible('#s-work'), 'screen changed after cancel (worker still alive?)'
         assert pg.evaluate('window.__recap.lastBytes') is None, 'a result was produced after cancel'
-        # still usable afterwards
         pg.set_input_files('#file-in', fx['ok'])
         pg.wait_for_selector('#s-result:not([hidden])', timeout=60000)
+    finally:
+        c.close()
+
+
+def c14_retry_offline(br, base, fx, eng):
+    """Wrong file -> airplane mode -> right file still works (the worker was kept/re-armed)."""
+    c = Ctx(br, base)
+    try:
+        pg = c.open()
+        pg.set_input_files('#file-in', fx['not_takeout'])
+        pg.wait_for_selector('#file-err:not([hidden])', timeout=30000)
+        pg.wait_for_function('window.__recap.workerReady === true', timeout=30000)
+        c.ctx.set_offline(True)
+        c.result(fx['ok'])
+        assert pg.evaluate('window.__recap.lastBytes.length') > 0
     finally:
         c.close()
 
@@ -318,7 +385,7 @@ CHECKS = [
     (1, 'intro renders, no console errors', c1_intro, False),
     (2, 'zip -> img width 1000, bytes <= 20447232', c2_image, True),
     (3, 'toggle 2026 <-> all', c3_toggle, False),
-    (4, 'no request leaves the page after file pick', c4_no_upload, False),
+    (4, 'zero network requests after file pick', c4_no_upload, False),
     (5, 'offline after load still produces result', c5_offline, False),
     (6, 'NOT_TAKEOUT / NO_WATCH copy', c6_errors, False),
     (7, 'max-sections tall image >= 18000 px, decodes', c7_tall, True),
@@ -327,6 +394,8 @@ CHECKS = [
     (10, 'forced render failure shows render-failure copy', c10_render_fail, False),
     (11, 'cancel during reading returns to start', c11_cancel, False),
     (12, 'in-app browser banner (KakaoTalk UA)', c12_inapp, False),
+    (13, 'probe: context listener sees worker fetches', c13_worker_requests_visible, False),
+    (14, 'wrong file -> offline -> right file works', c14_retry_offline, False),
 ]
 
 
@@ -336,7 +405,6 @@ def main():
     ap.add_argument('--engines', default='chromium,webkit')
     ap.add_argument('--only', default='')
     ap.add_argument('--big', type=int, default=300000)
-    ap.add_argument('--strict', action='store_true', help='renderer-dependent failures also fail the run')
     a = ap.parse_args()
     only = {int(x) for x in a.only.split(',') if x}
 
@@ -371,16 +439,15 @@ def main():
                     except Skip as s:
                         st, why = 'SKIP', str(s)
                     except Exception as e:
-                        st = 'FAIL(needs renderer)' if needs_r else 'FAIL'
+                        st = 'FAIL'
                         why = (str(e).splitlines() or [type(e).__name__])[0][:300]
                     results[(eng, n)] = (st, why)
                     print(f'  [{n:>2}] {st:<20} {name} ({time.time() - t:.1f}s){"  -- " + why if why else ""}', flush=True)
                 br.close()
 
         print('\nsummary')
-        hard = [(k, v) for k, v in results.items() if v[0] == 'FAIL' or (a.strict and v[0].startswith('FAIL'))]
-        soft = [(k, v) for k, v in results.items() if v[0].startswith('FAIL(')]
-        print(f'  {sum(v[0] == "PASS" for v in results.values())} pass, {len(soft)} fail(needs renderer), '
+        hard = [(k, v) for k, v in results.items() if v[0] == 'FAIL']
+        print(f'  {sum(v[0] == "PASS" for v in results.values())} pass, '
               f'{sum(v[0] == "FAIL" for v in results.values())} fail, {sum(v[0] == "SKIP" for v in results.values())} skip')
         return 1 if hard else 0
     finally:
