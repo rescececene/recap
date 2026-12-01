@@ -7,7 +7,7 @@ import { readTakeout } from '../src/takeout/read.js';
 import { parseTakeoutDate } from '../src/takeout/dates.js';
 import { loadCatalog } from '../src/catalog.js';
 import { isRescene, isResceneMusic, membersIn } from '../src/classify.js';
-import { computeStats } from '../src/stats.js';
+import { computeStats, inferUserChannels } from '../src/stats.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const zip = process.argv[2];
@@ -49,8 +49,16 @@ for (const period of ['2026', 'all']) {
 }
 
 const yt = data.watches.filter((w) => !w.music);
-const R = yt.filter((w) => isRescene(w, cat));
+const userCh = inferUserChannels(yt, cat);
+const inferredW = yt.filter((w) => !isRescene(w, cat) && userCh.has(w.chId || w.ch || null) && membersIn(w.title).length === 1);
+const inferredSet = new Set(inferredW);
+const R = yt.filter((w) => isRescene(w, cat) || inferredSet.has(w));
 const Rset = new Set(R);
+P(); P(`== INFERRED (Ruling R): ${userCh.size} user channels, ${inferredW.length} watches, ${new Set(inferredW.map((w) => w.title)).size} distinct titles (count x title [id] channel)`);
+const inf = new Map();
+for (const w of inferredW) { const k = `${w.title}\t${w.id}\t${w.ch ?? ''}`; inf.set(k, (inf.get(k) ?? 0) + 1); }
+for (const [k, n] of top(inf, 1e9)) { const [t, id, ch] = k.split('\t'); P(`${n} x ${t} [${id}] ${ch}`); }
+
 P(); P(`== RESCENE-classified (youtube) ${R.length} watches, distinct titles below (count x title [id] channel)`);
 const byTitle = new Map();
 for (const w of R) { const k = `${w.title}\t${w.id}\t${w.ch ?? ''}`; byTitle.set(k, (byTitle.get(k) ?? 0) + 1); }

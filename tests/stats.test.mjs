@@ -396,3 +396,34 @@ test('todo: unwatched official non-short videos by views desc, Music ignored, no
   assert.deepEqual(Object.keys(s.todo.items[0]), ['id', 'title', 'views', 'pub']);
   assert.equal(run([r('W', kst(2026, 5, 1))], {}, mkCat({ videos: [V('W')] })).todo, null);
 });
+
+test('inferred user RESCENE channels (Ruling R): single-member titles on mostly-RESCENE channels count', () => {
+  const f = (id, t, title, chId = 'UCfan') => ({ t, id, title, ch: 'Fan', chId, music: false });
+  const strict = (n, off = 1) => rep(n, (i) => f(`S${off}${i}`, kst(2026, 5, off + i, 10), `RESCENE 영상 ${i}`));
+  const singles = [f('X1', kst(2026, 5, 20), '제나가 의리녀인 이유'), f('X2', kst(2026, 5, 21), '미나미 일상')];
+  const s = run([...strict(3), ...singles]);
+  assert.equal(s.resceneCount, 5); assert.deepEqual(s.inferred, { channels: 1, watches: 2 });
+  assert.equal(run([...strict(2), ...singles]).resceneCount, 2);
+  assert.deepEqual(run([...strict(2), ...singles]).inferred, { channels: 0, watches: 0 });
+  const noise = rep(7, (i) => f(`N${i}`, kst(2026, 6, 1 + i), 'misc'));
+  assert.equal(run([...strict(3), ...noise, ...singles]).resceneCount, 3); // 3/12 < 0.5
+  assert.equal(run([...strict(3), ...rep(2, (i) => f(`N${i}`, kst(2026, 6, 1 + i), 'misc')), singles[0]]).resceneCount, 4); // exactly 3/6 = 0.5 counts
+});
+
+test('inferred: Music never counts, Best of May never counts, other channels and multi-name untouched, deterministic', () => {
+  const f = (id, t, title, chId = 'UCfan') => ({ t, id, title, ch: 'Fan', chId, music: false });
+  const base = [...rep(3, (i) => f(`S${i}`, kst(2026, 5, 1 + i), `RESCENE ${i}`)),
+    { ...f('MU', kst(2026, 5, 10), '제나 노래'), music: true },
+    f('BM', kst(2026, 5, 11), 'Best of May'),
+    f('OT', kst(2026, 5, 12), '제나 일상', 'UCother'),
+    f('OK', kst(2026, 5, 13), '제나 일상')];
+  const s = run(base);
+  assert.equal(s.resceneCount, 4); assert.equal(s.inferred.watches, 1);
+  assert.deepEqual(run([...base].reverse()), s);
+  // Music plays do not help a channel reach the strict threshold
+  const m = rep(3, (i) => ({ ...f(`M${i}`, kst(2026, 5, 1 + i), 'RESCENE x', 'UCmus'), music: true }));
+  assert.equal(run([...m, f('Z', kst(2026, 5, 9), '제나 일상', 'UCmus')]).resceneCount, 0);
+  // channel name used when chId is missing
+  const n = (id, t, title) => ({ t, id, title, ch: 'NameOnly', chId: null, music: false });
+  assert.equal(run([...rep(3, (i) => n(`S${i}`, kst(2026, 5, 1 + i), `RESCENE ${i}`)), n('Q', kst(2026, 5, 9), '리브 일상')]).resceneCount, 4);
+});

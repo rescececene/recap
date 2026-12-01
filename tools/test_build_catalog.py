@@ -195,6 +195,13 @@ class T2(unittest.TestCase):
             self.assertEqual(r["fanCh"], [])
 
 
+class TTopics(unittest.TestCase):
+    def test_merge_topics(self):
+        self.assertEqual(bc.merge_topics([], ["UCa"]), ["UCa"])
+        self.assertEqual(bc.merge_topics(["UCa"], ["UCb", "UCa"]), ["UCa", "UCb"])
+        self.assertEqual(bc.merge_topics(["UCa"], []), ["UCa"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

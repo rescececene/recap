@@ -69,7 +69,19 @@ def read(path):
 
 def compute(ws, year):
     yt = [w for w in ws if not w['music']]
-    R = [w for w in yt if is_rescene(w) and (year is None or w['t'].year == year)]
+    # Ruling R: channels with >=3 strict RESCENE watches and strict/total >= 0.5 also count single-member titles
+    st = {}
+    for w in yt:
+        k = w['chId'] or w['ch'] or None
+        if k:
+            e = st.setdefault(k, [0, 0])
+            e[1] += 1
+            e[0] += is_rescene(w)
+    user = {k for k, (s, t) in st.items() if s >= 3 and s / t >= 0.5}
+
+    def counts(w):
+        return is_rescene(w) or ((w['chId'] or w['ch'] or None) in user and len(members(w['title'])) == 1)
+    R = [w for w in yt if counts(w) and (year is None or w['t'].year == year)]
     g = Counter(w['id'] for w in R if w['id'] not in NOFEAT)
     top3 = [c for _, c in sorted(g.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
     dawn = sum(1 for w in R if w['t'].hour < 5)

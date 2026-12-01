@@ -418,8 +418,13 @@ def dump(path, obj):
         json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
 
 
+def merge_topics(old, new):
+    """Topic channel ids: those already in catalog.json plus --topic ones, order kept, no duplicates."""
+    return list(dict.fromkeys(list(old) + list(new)))
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    ap =argparse.ArgumentParser()
     ap.add_argument("--topic", action="append", default=[], help="Topic channel id(s) (UC...)")
     ap.add_argument("--tracker", default=None)
     ap.add_argument("--offline", action="store_true",
@@ -435,7 +440,7 @@ def main():
         with open(os.path.join(DATA, "events.json"), encoding="utf-8") as f:
             fan_pub = next((e["date"] for e in json.load(f) if e["kind"] == "channel"), "")
         videos, chans = old["videos"], old["chans"]
-        a.topic = old.get("topicIds", [])
+        a.topic = merge_topics(old.get("topicIds", []), a.topic)  # offline: keep old, add --topic
         reclassify(videos)
         files = old["sprite"]["files"]
         total = sbytes = bbytes = 0
