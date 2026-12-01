@@ -278,7 +278,7 @@ test('pair: most frequent co-mentioned pair >= 3, MEMBERS order', () => {
 test('song: quoted names in official mv titles, count and versions', () => {
   const mvT = 'RESCENE (리센느) ‘LOVE ATTACK’ Official MV';
   const cat = mkCat({ videos: [V('MV', { kind: 'mv', title: mvT }), V('MV2', { kind: 'mv', title: 'RESCENE "Pinball" MV', official: false })] });
-  const w = [r('MV', kst(2026, 5, 1), mvT), r('A', kst(2026, 5, 2), 'RESCENE love attack dance'), r('B', kst(2026, 5, 3), 'RESCENE LOVE ATTACK 직캠'), r('B', kst(2026, 5, 4), 'RESCENE LOVE ATTACK 직캠'), r('P', kst(2026, 5, 5), 'RESCENE pinball'), r('P', kst(2026, 5, 6), 'RESCENE pinball'), r('P', kst(2026, 5, 7), 'RESCENE pinball')];
+  const w = [r('MV', kst(2026, 5, 1), mvT), r('A', kst(2026, 5, 2), 'RESCENE LOVE ATTACK dance'), r('B', kst(2026, 5, 3), 'RESCENE LOVE ATTACK 직캠'), r('B', kst(2026, 5, 4), 'RESCENE LOVE ATTACK 직캠'), r('P', kst(2026, 5, 5), 'RESCENE pinball'), r('P', kst(2026, 5, 6), 'RESCENE pinball'), r('P', kst(2026, 5, 7), 'RESCENE pinball')];
   assert.deepEqual(run(w, {}, cat).song, { name: 'LOVE ATTACK', count: 4, versions: 3 });
   assert.equal(run(w.slice(0, 2), {}, cat).song, null);
 });
@@ -327,11 +327,14 @@ test('anniv: debut/birthday recurrences from first watch to today', () => {
   assert.equal(run(w).anniv, null);
 });
 
-test('song: ASCII names match on word boundaries, quotes are real pairs only', () => {
-  const cat = mkCat({ videos: [V('MW', { kind: 'mv', title: "RESCENE 'With' MV" }), V('MD', { kind: 'mv', title: "RESCENE Don't Stop, I can't MV" })] });
-  const w = [r('MW', kst(2026, 5, 1), "RESCENE 'With' MV"), r('A', kst(2026, 5, 2), 'RESCENE Vlog with friends'), r('B', kst(2026, 5, 3), 'RESCENE without you'), r('C', kst(2026, 5, 4), 'RESCENE within'), r('D', kst(2026, 5, 5), 'RESCENE WITH 직캠'), r('E', kst(2026, 5, 6), 'RESCENE with u')];
-  assert.deepEqual(run(w, {}, cat).song, { name: 'With', count: 4, versions: 4 });
-  assert.equal(run(w.slice(0, 3), {}, cat).song, null);
+test('song: ASCII names need quotes or official/ALL-CAPS case; contractions are not quotes', () => {
+  const cat = mkCat({ videos: [V('MW', { kind: 'mv', title: "RESCENE 'With' MV" })] });
+  const w = [r('MW', kst(2026, 5, 1), "RESCENE 'With' MV"), r('A', kst(2026, 5, 2), 'RESCENE Vlog with friends'), r('B', kst(2026, 5, 3), 'RESCENE without you'), r('C', kst(2026, 5, 4), 'RESCENE within'), r('D', kst(2026, 5, 5), 'RESCENE WITH 직캠'), r('E', kst(2026, 5, 6), 'RESCENE with u'), r('F', kst(2026, 5, 7), 'RESCENE With 1위 앵콜'), r('G', kst(2026, 5, 8), 'RESCENE [with] 직캠')];
+  assert.deepEqual(run(w, {}, cat).song, { name: 'With', count: 4, versions: 4 }); // MW, D, F, G only
+  assert.equal(run(w.slice(0, 2).concat(w.slice(2, 4), w.slice(5, 6)), {}, cat).song, null); // lowercase/embedded never count
   const cd = mkCat({ videos: [V('MD', { kind: 'mv', title: "RESCENE Don't Stop, I can't MV" })] });
   assert.equal(run(rep(5, (i) => r('X', kst(2026, 5, 1 + i), "RESCENE Don't Stop, I can't")), {}, cd).song, null);
+  const cq = mkCat({ videos: [V('MQ', { kind: 'mv', title: "RESCENE 'Don't Stop' MV" })] });
+  assert.equal(run(rep(5, (i) => r('X', kst(2026, 5, 1 + i), 'RESCENE t Stop')), {}, cq).song, null); // no junk name
+  assert.equal(run(rep(5, (i) => r('X', kst(2026, 5, 1 + i), "RESCENE Don't Stop")), {}, cq).song.name, "Don't Stop");
 });

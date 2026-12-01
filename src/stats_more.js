@@ -22,6 +22,24 @@ const SHOWS = [
 ];
 const showOf = (text) => SHOWS.find(([, re]) => re.test(text))?.[0] ?? null;
 
+// A ' closes a quote only when not between two letters (contractions); an opening ' must not follow a letter.
+const APOS = "(?<![A-Za-z0-9가-힣])'((?:[^']|(?<=[A-Za-z])'(?=[A-Za-z])){2,}?)'(?![A-Za-z])";
+const EXTRACT_QUOTES = new RegExp(`${APOS}|‘([^’]{2,})’|(?<![A-Za-z0-9가-힣])"([^"]{2,})"`, 'g');
+const SEGMENT_QUOTES = new RegExp(`${APOS}|‘([^’]+)’|"([^"]+)"|「([^」]+)」|\\[([^\\]]+)\\]`, 'g');
+const quotedIn = (title, re) => [...title.matchAll(re)].map((m) => m.slice(1).find((x) => x !== undefined).trim()).filter((x) => x.length >= 2);
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordRe = (s, flags) => new RegExp(`(?<![A-Za-z0-9])${esc(s).replace(/ +/g, ' +')}(?![A-Za-z0-9])`, flags);
+
+/** Does a title count for the song? Hangul names: substring. ASCII names: inside a quote pair (any case),
+ * or a standalone word with the official capitalization / ALL CAPS (never plain lowercase). */
+function songCounter(name, low) {
+  if ([...name].some((ch) => ch.charCodeAt(0) > 127)) return (t) => t.toLowerCase().includes(low);
+  const inQuote = wordRe(name, 'i');
+  const exact = wordRe(name, '');
+  const upper = wordRe(name.toUpperCase(), '');
+  return (t) => quotedIn(t, SEGMENT_QUOTES).some((q) => inQuote.test(q)) || exact.test(t) || upper.test(t);
+}
+
 const asc = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function computeMore(ctx) {
@@ -115,15 +133,12 @@ export function computeMore(ctx) {
   const names = new Map();
   for (const v of cat.videos) {
     if (!v.official || v.kind !== 'mv') continue;
-    for (const m of v.title.matchAll(/(?<![A-Za-z0-9가-힣])'([^']{2,})'|‘([^’]{2,})’|(?<![A-Za-z0-9가-힣])"([^"]{2,})"/g)) {
-      const n = (m[1] ?? m[2] ?? m[3]).trim();
-      if (!names.has(n.toLowerCase())) names.set(n.toLowerCase(), n);
-    }
+    for (const n of quotedIn(v.title, EXTRACT_QUOTES)) if (!names.has(n.toLowerCase())) names.set(n.toLowerCase(), n);
   }
   let song = null;
   for (const [low, name] of names) {
-    const re = /^[a-z0-9 ]+$/.test(low) ? new RegExp(`(?<![a-z0-9])${low.replace(/ +/g, ' +')}(?![a-z0-9])`) : null;
-    const hit = R.filter((w) => { const t = titleOf(w).toLowerCase(); return re ? re.test(t) : t.includes(low); });
+    const count = songCounter(name, low);
+    const hit = R.filter((w) => count(titleOf(w)));
     const cand = { name, count: hit.length, versions: new Set(hit.map((w) => w.id)).size };
     if (cand.count >= SONG_MIN && (!song || cand.count > song.count || (cand.count === song.count && cand.versions > song.versions))) song = cand;
   }
