@@ -60,3 +60,12 @@ test('isFancam / isResceneQuery', () => {
   assert.ok(isFancam('4K 직캠') && isFancam('FanCam') && isFancam('Focus') && !isFancam('캠핑 브이로그'));
   assert.ok(isResceneQuery('리센느 직캠') && !isResceneQuery('미나미'));
 });
+
+test('loadCatalog relViews (rel + relV parallel arrays)', () => {
+  const c = loadCatalog({ rel: ['A0000000001', 'B0000000002', 'C0000000003'], relV: [180, 0, 1991] });
+  assert.equal(c.relViews.get('A0000000001'), 180);
+  assert.equal(c.relViews.get('C0000000003'), 1991);
+  assert.equal(c.relViews.has('B0000000002'), false);
+  assert.equal(loadCatalog({}).relViews.size, 0);
+  assert.equal(cat.relViews.size, 0);
+});

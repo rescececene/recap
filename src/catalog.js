@@ -24,6 +24,7 @@ export function loadCatalog(json) {
     lives: videos.filter((x) => x.kind === 'live'),
     comebacks,
     related: new Set(json.rel ?? []),
+    relViews: new Map((json.rel ?? []).flatMap((id, i) => (json.relV?.[i] > 0 ? [[id, json.relV[i]]] : []))),
     fanChannels: new Set(json.fanCh ?? []),
     noFeature: new Set(json.nofeat ?? []),
   };
