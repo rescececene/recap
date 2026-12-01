@@ -1,7 +1,7 @@
 // Reads the Takeout files and computes stats for 2026 and for the whole record.
-import { readTakeout, ReadError } from './takeout/read.js?v=1';
-import { loadCatalog } from './catalog.js?v=1';
-import { computeStats } from './stats.js?v=1';
+import { readTakeout, ReadError } from './takeout/read.js?v=20261201a';
+import { loadCatalog } from './catalog.js?v=20261201a';
+import { computeStats } from './stats.js?v=20261201a';
 
 self.onmessage = async (e) => {
   const m = e.data;

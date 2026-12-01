@@ -1,6 +1,6 @@
 // Streams Takeout zips / plain json / html in 1 MiB slices; never holds a whole file as one string.
-import { Unzip, UnzipInflate } from '../../vendor/fflate.js';
-import { createJsonItemParser, createHtmlItemParser, toActivity } from './items.js';
+import { Unzip, UnzipInflate } from '../../vendor/fflate.js?v=20261201a';
+import { createJsonItemParser, createHtmlItemParser, toActivity } from './items.js?v=20261201a';
 
 const SLICE = 1024 * 1024;
 

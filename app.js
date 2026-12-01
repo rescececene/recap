@@ -1,29 +1,30 @@
 // Page controller: screens, worker, drawing, save/share, 도장깨기.
-import { loadCatalog } from './src/catalog.js?v=1';
-import { composeJpeg } from './src/render/compose.js?v=1';
-import { loadAssets } from './src/render/assets.js?v=1';
-import { buildSections } from './src/render/sections.js?v=1';
+import { loadCatalog } from './src/catalog.js?v=20261201a';
+import { composeJpeg } from './src/render/compose.js?v=20261201a';
+import { loadAssets } from './src/render/assets.js?v=20261201a';
+import { buildSections } from './src/render/sections.js?v=20261201a';
 
-const VERSION = '1';
+const VERSION = '20261201a';
 const $ = (id) => document.getElementById(id);
 const ERR = {
   NOT_TAKEOUT: '유튜브 기록 파일이 아니에요. 테이크아웃에서 받은 zip을 그대로 넣어 주세요.',
   NO_WATCH: "검색 기록만 들어 있어요. '시청 기록'이 든 파일이나 zip 전체를 넣어 주세요.",
   BAD_DATES: '날짜를 못 읽었어요. 테이크아웃에서 형식을 JSON으로 바꿔 다시 받아 주세요.',
   OTHER: '파일을 읽다가 멈췄어요. 다시 한 번 넣어 주세요.',
+  DATA: '페이지 데이터를 못 불러왔어요. 새로고침해 주세요.',
 };
 
 const S = {
   catJson: null, cat: null, events: [], eras: [], story: [], assets: null,
   stats: { all: null, y2026: null }, period: '2026', hide: false, example: false,
-  cache: new Map(), url: null, bytes: null, renderId: 0, todoShown: 0, todoStats: null,
+  cache: new Map(), url: null, bytes: null, renderId: 0, todoShown: 0, todoStats: null, todoKey: null, maxFrac: 0, busy: false, shown: { period: '2026', hide: false },
 };
 window.__recap = { lastStats: null, lastBytes: null, ready: null };
 
 // ---- screens
-function show(name) {
+function show(name, keepScroll) {
   for (const el of document.querySelectorAll('.screen')) el.hidden = el.id !== `s-${name}`;
-  window.scrollTo(0, 0);
+  if (!keepScroll) window.scrollTo(0, 0);
 }
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
 $('go-guide').onclick = () => show('guide');
@@ -81,13 +82,14 @@ $('file-in').addEventListener('change', async (ev) => {
   ev.target.value = '';
   if (!files.length) return;
   $('file-err').hidden = true;
-  try { await window.__recap.ready; } catch { fileErr('OTHER'); return; }
+  try { await window.__recap.ready; } catch { fileErr('DATA'); return; }
   start(files);
 });
 
 const fmtEta = (s) => (s < 5 ? '곧 끝나요' : s < 60 ? `남은 시간 약 ${Math.round(s / 5) * 5}초` : `남은 시간 약 ${Math.ceil(s / 60)}분`);
 let t0 = 0;
 function progress(frac, step) {
+  frac = S.maxFrac = Math.max(S.maxFrac, frac);
   $('bar-i').style.width = `${Math.round(frac * 100)}%`;
   if (step) $('work-step').textContent = step;
   const el = (Date.now() - t0) / 1000;
@@ -95,8 +97,8 @@ function progress(frac, step) {
 }
 
 function start(files) {
-  show('work'); t0 = Date.now(); progress(0, '파일을 읽고 있어요');
-  const w = new Worker(`src/worker.js?v=${VERSION}`, { type: 'module' });
+  show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0, '파일을 읽고 있어요');
+  const w = new Worker('./src/worker.js?v=20261201a', { type: 'module' });
   w.onmessage = async (e) => {
     const m = e.data;
     if (m.type === 'progress') progress(0.5 * (m.total ? m.done / m.total : 1));
@@ -104,10 +106,10 @@ function start(files) {
     else if (m.type === 'done') {
       w.terminate();
       S.example = false; S.cache.clear(); S.stats = { all: m.all, y2026: m.y2026 };
-      S.period = '2026'; S.hide = false; $('hide-others').checked = false;
+      S.period = '2026'; S.hide = false; S.todoKey = null; $('hide-others').checked = false;
       syncToggle();
       progress(0.5, '그림을 그리고 있어요');
-      await render(true);
+      try { await render(true); } catch { resetResult(); show('file'); fileErr('OTHER'); }
     }
   };
   w.onerror = () => { w.terminate(); show('file'); fileErr('OTHER'); };
@@ -118,37 +120,57 @@ function start(files) {
 const seedOf = (st) => { let h = 7; for (const c of `${st.first?.id ?? ''}|${st.resceneCount}|${st.ytCount}`) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 function curStats() { return S.period === '2026' ? S.stats.y2026 : S.stats.all; }
 
+function setBusy(on) {
+  S.busy = on;
+  document.querySelectorAll('.toggle button').forEach((b) => { b.disabled = on; });
+  $('hide-others').disabled = on;
+  $('busy').hidden = !on;
+}
+
+// Draws the current period/hide choice. initial: throws on failure (caller shows the file screen).
+// Re-render: on failure the previous image stays and a short message shows.
 async function render(initial) {
   const id = ++S.renderId;
   const st = curStats();
   const key = `${S.example ? 'ex' : 'me'}|${S.period}|${S.hide}`;
-  window.__recap.lastStats = st;
-  let res = S.cache.get(key);
-  if (!res) {
-    if (!initial) { $('busy').hidden = false; $('busy-t').textContent = '그리는 중'; }
-    const sections = buildSections(st, S.assets, { seed: seedOf(st), hideOthers: S.hide });
-    res = await composeJpeg(sections, {
-      onProgress: ({ done, total, attempt }) => {
-        const f = done / total;
-        if (initial) progress(0.5 + 0.5 * f, attempt ? '크기를 줄여 다시 그리고 있어요' : '그림을 그리고 있어요');
-        else $('busy-t').textContent = `그리는 중 ${Math.round(f * 100)}%`;
-      },
-    });
-    S.cache.set(key, res);
+  $('res-err').hidden = true;
+  try {
+    let res = S.cache.get(key);
+    if (!res) {
+      if (!initial) { setBusy(true); $('busy-t').textContent = '그리는 중'; }
+      const sections = buildSections(st, S.assets, { seed: seedOf(st), hideOthers: S.hide });
+      res = await composeJpeg(sections, {
+        onProgress: ({ done, total, attempt }) => {
+          const f = done / total;
+          if (initial) progress(0.5 + 0.5 * f, attempt ? '크기를 줄여 다시 그리고 있어요' : '그림을 그리고 있어요');
+          else $('busy-t').textContent = `그리는 중 ${Math.round(f * 100)}%`;
+        },
+      });
+      S.cache.set(key, res);
+    }
+    if (id !== S.renderId) return;
+    S.bytes = res.bytes; window.__recap.lastBytes = res.bytes; window.__recap.lastStats = st;
+    if (S.url) URL.revokeObjectURL(S.url);
+    S.url = URL.createObjectURL(new Blob([res.bytes], { type: 'image/jpeg' }));
+    $('out').src = S.url;
+    $('over').hidden = !res.overLimit;
+    setBusy(false);
+    S.shown = { period: S.period, hide: S.hide };
+    $('ex-note').hidden = !S.example;
+    $('res-lead').textContent = lead(st);
+    const tk = `${S.example}|${S.period}`;
+    if (S.todoKey !== tk) { S.todoKey = tk; renderTodo(st); }
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([res.bytes], 'a.jpg', { type: 'image/jpeg' })] }));
+    $('share').hidden = !canShare;
+    if ($('s-result').hidden) show('result', true), window.scrollTo(0, 0);
+  } catch (err) {
+    setBusy(false);
+    if (initial) throw err;
+    if (id !== S.renderId) return;
+    S.period = S.shown.period; S.hide = S.shown.hide;
+    $('hide-others').checked = S.hide; syncToggle();
+    const e = $('res-err'); e.textContent = '그림을 못 그렸어요. 다시 눌러 주세요.'; e.hidden = false;
   }
-  if (id !== S.renderId) return;
-  S.bytes = res.bytes; window.__recap.lastBytes = res.bytes;
-  if (S.url) URL.revokeObjectURL(S.url);
-  S.url = URL.createObjectURL(new Blob([res.bytes], { type: 'image/jpeg' }));
-  $('out').src = S.url;
-  $('over').hidden = !res.overLimit;
-  $('busy').hidden = true;
-  $('ex-note').hidden = !S.example;
-  $('res-lead').textContent = lead(st);
-  renderTodo(st);
-  const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([res.bytes], 'a.jpg', { type: 'image/jpeg' })] }));
-  $('share').hidden = !canShare;
-  show('result');
 }
 
 function lead(st) {
@@ -159,17 +181,17 @@ function lead(st) {
 function resetResult() {
   S.renderId++;
   if (S.url) URL.revokeObjectURL(S.url);
-  S.url = null; S.bytes = null; S.cache.clear(); $('out').removeAttribute('src');
+  S.url = null; S.bytes = null; S.cache.clear(); S.todoKey = null; setBusy(false); $('out').removeAttribute('src');
 }
 
 function syncToggle() {
-  document.querySelectorAll('.toggle button').forEach((b) => b.classList.toggle('on', b.dataset.period === S.period));
+  document.querySelectorAll('.toggle button').forEach((b) => { const on = b.dataset.period === S.period; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 document.querySelectorAll('.toggle button').forEach((b) => b.addEventListener('click', () => {
-  if (S.period === b.dataset.period) return;
+  if (S.busy || S.period === b.dataset.period) return;
   S.period = b.dataset.period; syncToggle(); render(false);
 }));
-$('hide-others').addEventListener('change', (e) => { S.hide = e.target.checked; render(false); });
+$('hide-others').addEventListener('change', (e) => { if (S.busy) return; S.hide = e.target.checked; render(false); });
 
 // ---- save / share
 const fname = () => { const d = new Date(); return `리센느결산_${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.jpg`; };
@@ -181,7 +203,7 @@ function save() {
 $('save').onclick = save; $('save2').onclick = save;
 $('share').onclick = async () => {
   if (!S.bytes) return;
-  try { await navigator.share({ files: [new File([S.bytes], fname(), { type: 'image/jpeg' })], title: "'26년 너튜브 결산(리센느편)" }); } catch { /* cancelled */ }
+  try { await navigator.share({ files: [new File([S.bytes], fname(), { type: 'image/jpeg' })], title: "'26년 너튜브 결산(리센느편)" }); } catch (e) { if (e?.name !== 'AbortError') save(); }
 };
 
 // ---- 도장깨기
@@ -231,8 +253,8 @@ $('go-example').onclick = async () => {
     const ex = await getJson('data/example.json');
     S.example = true; S.cache.clear();
     S.stats = { all: { ...ex, period: 'all' }, y2026: { ...ex, period: '2026' } };
-    S.period = '2026'; S.hide = false; $('hide-others').checked = false; syncToggle();
-    show('work'); t0 = Date.now(); progress(0.5, '예시를 그리고 있어요');
+    S.period = '2026'; S.hide = false; S.todoKey = null; $('hide-others').checked = false; syncToggle();
+    show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0.5, '예시를 그리고 있어요');
     await render(true);
-  } catch { show('home'); }
+  } catch { resetResult(); show('file'); fileErr('DATA'); }
 };
