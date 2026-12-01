@@ -160,6 +160,27 @@ Rules: uploads = `UU` + id[2:]. Shorts = ids in playlist `UUSH` + id[2:] (check 
 
 ---
 
+### Task 2b: Story markers into the data (added 12-01 22:3x)
+
+The user asked for RESCENE's story ('서사') along the road, including other YouTubers' videos ("나연수 이런 거"). A research pass produced `lab/story/story.json` (45 markers, 79 videos, thumbnails in `lab/story/thumbs/`; lab/ is git-ignored).
+
+**Files:**
+- Create: `tools/build_story.py`, Test: `tools/test_build_story.py` (unittest, no network)
+- Output: `data/story.json`, `data/thumbs/story/<id>.jpg`; Modify: `data/events.json` (add birthdays), `data/catalog.json` (story video ids → `rel` if not already RESCENE)
+
+**Interfaces — Produces** `data/story.json` = `[{"date":"YYYY-MM-DD","kind":"…","title":"…","note":"…","videos":[{"id","title","channel","published","views"}]}]` sorted by date — the same shape as the research file minus `source` (keep `source` in a sibling `data/story_sources.json` for checking).
+
+Rules:
+- Uncertain facts never reach fans: drop the 2026-11-11 '첫 단독 콘서트 발표' marker; strip award names from the 2026-11-07 KGMA and 2026-11-20 MAMA titles/notes (keep '고척스카이돔 KGMA', '첫 MAMA 무대'); in the 2026-11-10 'With 1위' marker keep only wins named in broadcaster video titles (더 쇼, 쇼! 챔피언, 인기가요). Notes are trimmed to one short factual sentence.
+- Story thumbnails: 480×270 JPEG q≈75, cropped 16:9, total ≤ 2.5 MB; every visitor downloads the same files.
+- Story videos must count as RESCENE: add their ids to `catalog.json` `rel` (with `relV` from `views`) unless already in `videos`/`rel`; never add `nofeat` ids.
+- Birthdays from the story birthday markers become `data/events.json` entries `{"date":"<this year's date>","kind":"birthday","title":"<멤버> 생일","id":null,"confirmed":true}` for 원이 05-25, 메이 08-19, 리브 10-11, 제나 11-27, 미나미 11-29 (namu-sourced; the stats code uses month-day).
+- Tests: uncertain marker dropped / award names stripped; thumbs budget; rel additions skip existing + nofeat; birthdays added once (idempotent re-run).
+
+- [ ] **Step 1:** failing tests → **Step 2:** implement → **Step 3:** run `py -3 -X utf8 tools/build_story.py` → **Step 4:** tests + `npm test` pass → **Step 5:** commit tool + tests + data
+
+---
+
 ### Task 3: Takeout dates and item parsers
 
 **Files:**
@@ -317,7 +338,8 @@ Tests: one per field above with hand-built data (plus the TZ re-run).
 - Create: `src/lines.js`, `src/title.js`, `tools/dump_lines.mjs`; Test: `tests/lines.test.mjs`
 
 **Interfaces — Produces:**
-- `LINES: Record<CardKey, {min: number, lines: string[]}[]>` with `CardKey ∈ first,total,top3,fancam,member,memberAll,trend,dawn,peak,comeback,fast,slow,live,search,streak,shareLow,shareHigh,music,year,little,outro`; 3–5 lines per tier; tiers ascending by `min` (first tier `min: 0`).
+- `LINES: Record<CardKey, {min: number, lines: string[]}[]>` with `CardKey ∈ first,total,top3,fancam,member,memberAll,trend,dawn,peak,comeback,fast,slow,live,search,streak,shareLow,shareHigh,music,year,little,outro` **plus (12-01, topics 18–34 and the chosen '그림 지도' road): entryPath, firstFancam, firstSearch, hours, weekday, binge, hiatus, onlyDays, dayRepeat, pair, song, shows, completion, onTime, lowest, backfill, anniv**; 3–5 lines per tier; tiers ascending by `min` (first tier `min: 0`).
+- **Tone (user-chosen R2 map):** short map-annotation voice (지도 주석체) — dry, factual, 음슴체/명사형, the joke comes from the map fitting the fact. Good examples written in the drafts: "나가는 길 47번 지나침." (회전교차로 · 47번), "쉬어 가라고 둔 벤치. 안 앉음." (새벽 4:12), "간판만 17자. 읽다가 쉬어 감." (안원잘부), "터널 안에는 발자국이 안 찍힘." (휴덕), "가게 41칸, 한 칸이 영상 하나." (11월 3일). Lines may reference the map object of their stop (회전교차로, 터널, 장날, 벤치, 휴게소, 단속 카메라, 전망대, 돌 …) — the stop ↔ object table is decided in Task 9 from the chosen draft's DESIGN.md; keep the line bank keyed by topic and let `vars.place` carry the object name.
 - `pickLine(key: CardKey, value: number, seed: number, vars?: Record<string, string|number>): string` — tier = last with `min ≤ value`; line = `lines[seed % n]`; `{name}` placeholders filled from `vars`.
 - `seedOf(stats: Stats): number` — FNV-1a 32-bit over `period|first.t|resceneCount|top3 ids`.
 - `chooseTitle(stats: Stats): string` — adjective from the strongest of {dawn.share ≥ 0.3 → '새벽형', fastest.within1h ≥ 5 → '광속', top3[0].count ≥ 30 → '무한 반복', shortsShare ≥ 0.5 → '쇼츠 중독'} + noun from the strongest of {fancam.count ≥ 10 → '직캠 수집가', live.realtime ≥ 3 → '라방 지박령', search.count ≥ 20 → '검색 장인', default → '리센느 팬'}; `little` → '리센느 새내기'.
