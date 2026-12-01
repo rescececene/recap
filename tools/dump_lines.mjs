@@ -56,7 +56,7 @@ const CARD = {
   binge: { name: '23. 몰아 보기 (30분 넘게 안 끊기고 이어 본 개수)', unit: '개', build: (v) => ({ binge: { start: NOV3, count: v, minutes: v * 11 } }) },
   hiatus: { name: '24. 휴덕 (제일 길게 안 본 기간)', unit: '일', build: (v) => ({ hiatus: { days: v } }) },
   onlyDays: { name: '25. 리센느만 본 날 (그날 본 게 3개 넘고 전부 리센느)', unit: '일', build: (v) => ({ onlyDays: v }) },
-  dayRepeat: { name: '26. 하루 최다 반복 (한 영상을 하루에)', unit: '번', build: (v) => ({ dayRepeat: { date: '2026-11-03', count: v } }) },
+  dayRepeat: { name: '26. 하루 최다 반복 (한 영상을 하루에)', unit: '번', build: (v) => ({ dayRepeat: { date: '2026-11-03', count: Math.max(3, v) } }) }, // Stats needs >= 3
   pair: { name: '27. 멤버 조합 (제목에 같이 나온 두 멤버)', unit: '번', build: (v) => ({ pair: { a: '리브', b: '미나미', count: v } }) },
   song: { name: '28. 최애 곡', unit: '번', build: (v) => ({ song: { name: 'Deja Vu', count: v, versions: Math.max(2, Math.round(v / 6)) } }) },
   shows: {
