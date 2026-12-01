@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { LINES, CARDS, MODE_NAMES, fill, num } from '../src/lines.js';
+import { LINES, CARDS, MODE_NAMES, fill, num, thatDayLine } from '../src/lines.js';
 import { chooseTitle } from '../src/title.js';
 
 const OUT = process.argv[2] ?? join(homedir(), 'Desktop', '리센느결산_문장목록.txt');
@@ -34,7 +34,7 @@ const CARD = {
   search: { name: '12. 직접 검색 (리센느 검색 횟수)', unit: '번', build: (v) => ({ search: { count: v, top: '리센느 미나미' } }) },
   streak: { name: '13. 연속 출석', unit: '일', build: (v) => ({ streak: { days: v } }) },
   shareLow: { name: '14. 리센느 비율 (절반이 안 될 때)', unit: '%', max: 50, build: (v) => ({ resceneCount: v * 100, ytCount: 10000, share: v / 100 }) },
-  shareHigh: { name: '14. 리센느 비율 (절반이 넘을 때)', unit: '%', floor: 50, build: (v) => ({ resceneCount: v * 10, ytCount: 1000, share: v / 100 }) },
+  shareHigh: { name: '14. 리센느 비율 (절반이 넘을 때)', unit: '%', floor: 50, top: '100% (유튜브 기록이 전부 리센느)', build: (v) => ({ resceneCount: v * 10, ytCount: 1000, share: v / 100 }) },
   music: { name: '15. 유튜브 뮤직 (리센느 노래 재생)', unit: '번', build: (v) => ({ music: { plays: v } }) },
   year: { name: '16. 올해의 영상 (2026년에 제일 많이 본 영상)', unit: '번', build: (v) => ({ yearVideo: { count: v } }) },
   little: { name: '리센느 영상이 거의 없을 때 (5개 미만)', labels: ['0개', '1개', '2~4개'], build: (v) => ({ little: true, resceneCount: [0, 1, 3][v] }) },
@@ -58,7 +58,8 @@ const CARD = {
   onlyDays: { name: '25. 리센느만 본 날 (그날 본 게 3개 넘고 전부 리센느)', unit: '일', build: (v) => ({ onlyDays: v }) },
   dayRepeat: { name: '26. 하루 최다 반복 (한 영상을 하루에)', unit: '번', build: (v) => ({ dayRepeat: { date: '2026-11-03', count: Math.max(3, v) } }) }, // Stats needs >= 3
   pair: { name: '27. 멤버 조합 (제목에 같이 나온 두 멤버)', unit: '번', build: (v) => ({ pair: { a: '리브', b: '미나미', count: v } }) },
-  song: { name: '28. 최애 곡', unit: '번', build: (v) => ({ song: { name: 'Deja Vu', count: v, versions: Math.max(2, Math.round(v / 6)) } }) },
+  // versions >= 3 so the '버전 N개' lines show (with 1–2 versions the image skips them)
+  song: { name: '28. 최애 곡 (버전 줄은 서로 다른 영상이 3개 이상일 때만)', unit: '번', build: (v) => ({ song: { name: 'Deja Vu', count: v, versions: Math.max(3, Math.round(v / 6)) } }) },
   shows: {
     name: '29. 음방 출석', unit: '번',
     build: (v) => ({ shows: [{ show: '인기가요', count: Math.ceil(v * 0.6) }, { show: '음악중심', count: v - Math.ceil(v * 0.6) }].filter((x) => x.count > 0) }),
@@ -71,6 +72,26 @@ const CARD = {
   others: {
     name: '35. 바람 지수 (리센느 아닌 영상 ÷ 리센느, 채널 이름만)', unit: '배', ratio: true,
     build: (v) => ({ others: { top: [{ ch: '고양이 채널', count: Math.round(2847 * v * 0.3) }], total: Math.round(2847 * v), ratio: v } }),
+  },
+  era: {
+    name: '36. 입덕 기수 (기록에 남은 첫 리센느 영상이 든 시기)',
+    labels: ['데뷔 전', '데뷔 · LOVE ATTACK', 'Glow Up · Deja Vu · 나연수', 'Bloom · 안원잘부 · 거제 야호', '역주행 · 첫 1위', 'With (그 뒤에 생기는 시기도 여기)'],
+    build: (v, i) => {
+      const [key, label] = [['predebut', '데뷔 전 기수'], ['loveattack', 'LOVE ATTACK 기수'], ['dejavu', 'Deja Vu 기수'], ['anwon', '안원잘부 기수'], ['reverse', '역주행 기수'], ['with', 'With 기수']][i];
+      return { entryEra: { key, name: label.replace(/ 기수$/, ''), label } };
+    },
+  },
+  // not a card: one note + kicker per story marker on the map (the kicker is <= 20 characters)
+  thatDay: {
+    name: '37. 그날의 나 (지도 명소 옆 작은 글씨: 위 칸 표시 + 아래 한마디, 20자 이내)',
+    labels: ['그날 0개', '그날 몇 개 (생일 · 큰날 10개 이상 빼고)', '멤버 생일에 봄', '컴백 · 1위 같은 큰날에 10개 이상', '그날 그 명소 영상을 봄'],
+    item: (i) => [
+      { date: '2026-11-03', kind: 'comeback', count: 0, sawVideo: false, sawAt: null },
+      { date: '2026-09-16', kind: 'variety', count: 4, sawVideo: false, sawAt: null },
+      { date: '2026-11-29', kind: 'birthday', count: 6, sawVideo: false, sawAt: null },
+      { date: '2026-11-10', kind: 'win', count: 14, sawVideo: false, sawAt: null },
+      { date: '2026-11-03', kind: 'comeback', count: 9, sawVideo: true, sawAt: '22:04' },
+    ][i],
   },
 };
 
@@ -120,6 +141,13 @@ for (const [key, tiers] of Object.entries(LINES)) {
   out.push('');
   out.push(`■ ${c.name}`);
   tiers.forEach((t, i) => {
+    if (c.item) {
+      const it = c.item(i);
+      const vars = { n: num(it.count), at: it.sawAt };
+      out.push(`  ● ${c.labels[i]}  →  표시 '${thatDayLine(it, 0).note}'`);
+      t.lines.forEach((line, j) => out.push(`    [${MODE_NAMES[t.modes[j]]}] ${fill(line, vars)}`));
+      return;
+    }
     const next = tiers[i + 1]?.min;
     const lo = t.min === 0 && c.floor ? c.floor : t.min;
     const v = c.labels ? i : rep(lo, next, c.ratio, c.unit === '%' ? (c.max ?? 100) : undefined);

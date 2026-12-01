@@ -57,13 +57,27 @@ export const seedOf = (s) => fnv1a([s.period, s.first?.t ?? '', s.resceneCount ?
 /* ---------- picking ---------- */
 export const fill = (line, vars = {}) => line.replace(/\{(\w+)\}/g, (m, k) => (vars[k] == null ? m : String(vars[k])));
 
-/** tier = last with min <= value; line = lines[seed % n]; {name} placeholders filled from vars. */
-export function pickLine(key, value, seed, vars = {}) {
+const holes = (line) => [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+function tierOf(key, value) {
   const tiers = LINES[key];
   if (!tiers) throw new Error(`unknown card: ${key}`);
   let tier = tiers[0];
   for (const t of tiers) if (t.min <= value) tier = t;
+  return tier;
+}
+
+/** tier = last with min <= value; line = lines[seed % n]; {name} placeholders filled from vars. */
+export function pickLine(key, value, seed, vars = {}) {
+  const tier = tierOf(key, value);
   return fill(tier.lines[(seed >>> 0) % tier.lines.length], vars);
+}
+
+/** Like pickLine, but a line that needs a value the card left out (null) is never chosen. */
+function pickUsable(key, value, seed, vars) {
+  const tier = tierOf(key, value);
+  const ok = tier.lines.filter((l) => holes(l).every((k) => vars[k] != null));
+  const pool = ok.length ? ok : tier.lines;
+  return fill(pool[(seed >>> 0) % pool.length], vars);
 }
 
 /**
@@ -83,7 +97,7 @@ export const CARDS = {
   },
   trend: (s) => {
     const t = s.memberTrend;
-    if (!t?.length) return null;
+    if (!t || t.length < 2) return null;
     let sw = 0;
     for (let i = 1; i < t.length; i++) if (t[i].name !== t[i - 1].name) sw++;
     return { value: sw, vars: { a: t[0].name, b: t[t.length - 1].name, n: num(sw) } };
@@ -114,7 +128,12 @@ export const CARDS = {
     value: Math.round(s.share * 100),
     vars: { p: pct(s.share), rest: s.share < 0.01 ? `${(100 - s.share * 100).toFixed(1)}%` : `${100 - Math.round(s.share * 100)}%` },
   } : null),
-  shareHigh: (s) => (s.ytCount > 0 && s.share >= 0.5 ? { value: Math.round(s.share * 100), vars: { p: s.share < 1 && Math.round(s.share * 100) === 100 ? '99%' : pct(s.share) } } : null),
+  // 100 only when every YouTube watch was RESCENE; 99.6% stays in the 95 tier as '99%'
+  shareHigh: (s) => {
+    if (!(s.ytCount > 0 && s.share >= 0.5)) return null;
+    const v = s.share >= 1 ? 100 : Math.min(99, Math.round(s.share * 100));
+    return { value: v, vars: { p: `${v}%` } };
+  },
   music: (s) => (s.music ? { value: s.music.plays, vars: { n: num(s.music.plays) } } : null),
   year: (s) => (s.yearVideo ? { value: s.yearVideo.count, vars: { n: num(s.yearVideo.count) } } : null),
   little: (s) => (s.little ? { value: s.resceneCount, vars: { n: num(s.resceneCount) } } : null),
@@ -142,7 +161,8 @@ export const CARDS = {
   pair: (s) => (s.pair ? { value: s.pair.count, vars: { a: s.pair.a, b: s.pair.b, n: num(s.pair.count) } } : null),
   song: (s) => (s.song ? {
     value: s.song.count,
-    vars: { song: songKo(s.song.name) ?? `'${clip(s.song.name, 6)}'`, n: num(s.song.count), v: num(s.song.versions) },
+    // {v} lines ('버전 N개 수집') only make sense with a few versions; below 3 those lines are skipped
+    vars: { song: songKo(s.song.name) ?? `'${clip(s.song.name, 6)}'`, n: num(s.song.count), v: s.song.versions >= 3 ? num(s.song.versions) : null },
   } : null),
   shows: (s) => {
     if (!s.shows?.length) return null;
@@ -177,16 +197,41 @@ export const CARDS = {
     if (!o || o.ratio == null || !top) return null;
     return { value: o.ratio, vars: { ch: clip(top.ch, 8), n: num(top.count), t: num(o.total), x: dec(o.ratio) } };
   },
+  era: (s) => (s.entryEra ? { value: ERA_GROUP[s.entryEra.key] ?? 5, vars: { label: s.entryEra.label } } : null),
 };
+
+// 36. 입덕 기수: data/eras.json keys → line group (0 데뷔 전 … 5 newest; eras added later count as newest)
+const ERA_GROUP = { predebut: 0, debut: 1, loveattack: 1, glowup: 2, dejavu: 2, nayeonsu: 2, bloom: 3, anwon: 3, geoje: 3, reverse: 4, firstwin: 4, with: 5 };
+
+// 37. 그날의 나: one story marker on the map → which group of kickers fits that day
+const BIG_DAYS = new Set(['comeback', 'win', 'debut', 'award', 'milestone', 'concert']);
+function thatDayGroup(d) {
+  if (d.sawVideo && d.sawAt) return 4; // saw that marker's own video that day
+  if (d.count === 0) return 0; // nothing that day
+  if (d.kind === 'birthday') return 2;
+  if (d.count >= 10 && BIG_DAYS.has(d.kind)) return 3;
+  return 1;
+}
+/** Map label for one thatDay item: note ('그날 나: 14개' / '바로 봄 22:04') + a gallery-voice kicker, each <= 20 characters. */
+export function thatDayLine(d, seed) {
+  const at = d.sawAt ? clockKo(d.sawAt) : null;
+  const note = d.sawVideo && at ? `바로 봄 ${at}` : `그날 나: ${num(d.count)}개`;
+  const kicker = pickUsable('thatDay', thatDayGroup(d), fnv1a(`${seed >>> 0}|thatDay|${d.date}`), { n: num(d.count), at });
+  return { note, kicker };
+}
 function pct(x) {
   return `${x > 0 && x < 0.01 ? (x * 100).toFixed(1) : Math.round(x * 100)}%`;
 }
 
-/** The line for one card from real Stats (per-card seed so cards don't all pick the same slot), or null. */
-export function lineFor(key, stats, seed) {
+/**
+ * The line for one card from real Stats (per-card seed so cards don't all pick the same slot), or null.
+ * 'thatDay' is per map marker: pass the stats.thatDay item as `item` (same kicker as thatDayLine).
+ */
+export function lineFor(key, stats, seed, item) {
+  if (key === 'thatDay') return item ? thatDayLine(item, seed).kicker : null;
   const a = CARDS[key]?.(stats);
   if (!a) return null;
-  return pickLine(key, a.value, fnv1a(`${seed >>> 0}|${key}`), a.vars);
+  return pickUsable(key, a.value, fnv1a(`${seed >>> 0}|${key}`), a.vars);
 }
 
 /** Longest realistic values per card — the bank is tested against these (and the dump uses its own). */
@@ -230,9 +275,14 @@ export const SAMPLE_VARS = {
   backfill: { n: '1,870' },
   anniv: { n: '99', m: '99', miss: '99' },
   others: { ch: '가나다라마바사…', n: '9,999', t: '99,999', x: '999' },
+  era: { label: 'LOVE ATTACK 기수' },
+  thatDay: { n: '1,234', at: '23:59' },
 };
-// Where the tier bounds a value's size (views of the least-viewed video), test each tier with its own longest value.
-const SAMPLE_TIERS = { lowest: [{ v: '99' }, { v: '999' }, { v: '9,999' }, { v: '99,999' }, { v: '9,999,999' }] };
+// Where the tier bounds a value's size, test each tier with its own longest value.
+const SAMPLE_TIERS = {
+  lowest: [{ v: '99' }, { v: '999' }, { v: '9,999' }, { v: '99,999' }, { v: '9,999,999' }],
+  era: [{ label: '데뷔 전 기수' }, { label: 'LOVE ATTACK 기수' }, { label: 'Glow Up 기수' }, { label: '거제 야호 기수' }, { label: '첫 1위 기수' }, { label: '새로 생긴 시기 기수' }],
+};
 export const sampleFor = (key, tierIndex) => ({ ...SAMPLE_VARS[key], ...(SAMPLE_TIERS[key]?.[tierIndex] ?? {}) });
 
 /* =====================================================================
@@ -278,14 +328,14 @@ export const LINES = {
       까 리센느 {n}번 아직 무료 체험판 단계
       칭 {n}번이 끝이 아님 이건 전설의 1화임
       까 {n}번 보고 결산 뽑음 시작이 반이긴 함 ㅋㅋ
-      칭 리센느 {n}번 입갤 앞날이 창창함
+      칭 {n}번으로 시작 앞날이 창창함
       까 {n}번이면 리센느 쪽에선 지나가던 행인
     `),
     T(100, `
       까 리센느 {n}번 라이트한 척하기엔 늦었음
       칭 {n}번 리센느 시청료 꼬박꼬박 납부 중
       까 {n}번 보고 아직 입덕 부정 중이면 양심 없음
-      칭 리센느 {n}번 모범 리마인 상장 수여
+      칭 {n}번이면 모범 리마인 상장감
       까 {n}번이면 이제 빼도 박도 못 함 ㅋㅋ
     `),
     T(500, `
@@ -293,21 +343,21 @@ export const LINES = {
       까 {n}번 봤으면 리센느 쪽 사람 빼박
       칭 {n}번 시청 리센느 조회수 책임지는 분 등장
       까 {n}번 보고 라이트팬이라 하면 그건 사기 ㅋㅋ
-      칭 리센느 {n}번 이분께 개추 박고 가셈
+      칭 {n}번 본 사람한테 개추 박고 가셈
     `),
     T(2000, `
-      칭 리센느 {n}번 고트 인정합니다 ㄷㄷ
+      칭 {n}번 ㄷㄷ 리센느 조회수 공로자
       까 {n}번이면 리센느 채널에 전입신고 하셈
-      칭 {n}번 시청 이분 동상 세워야 함
+      칭 {n}번 시청 동상 세워 드려야 함
       까 {n}번 보는 동안 딴 건 뭐 봤는지 궁금함 ㅋㅋ
-      칭 리센느 {n}번 이분이 1황임 이견 없음
+      칭 {n}번이면 1황 맞음 이견 없음
     `),
     T(5000, `
       칭 리센느 {n}번 이건 국보로 지정해야 됨
       까 {n}번 ㅋㅋ 이 정도면 리센느 채널 지박령
       칭 {n}번 시청 기네스 말고 우주 기록으로 가야 함
       까 {n}번 본 거 갤에 올리면 다들 무서워할 듯
-      칭 리센느 {n}번 본 분임 다들 일어나서 박수
+      칭 {n}번 본 분 등장 다들 일어나서 박수
     `),
   ],
 
@@ -323,7 +373,7 @@ export const LINES = {
     T(5, `
       칭 같은 영상 {n}번 이 집중력 상 줘야 함
       까 {n}번 돌려봤으면 다음 장면 이미 외웠을 듯
-      칭 {n}회차 달성 다회차 장인 입갤
+      칭 {n}회차 달성 다회차 장인 등장
       까 {n}번 본 거 다 들킴 기록은 거짓말 안 함 ㅋㅋ
       칭 {n}번 돌려본 정성 리센느 본사에 전달함
     `),
@@ -387,7 +437,7 @@ export const LINES = {
     T(0, `
       까 최애 {name} {n}회 아직 탐색전
       칭 {name} {n}회 최애 고르는 안목 고급짐
-      까 {name} {n}회로 1위 최애 확정은 아직 이름 ㅋㅋ
+      까 {name} {n}회로 최애 확정은 아직 이르다 ㅋㅋ
       칭 {name}단 신입 {n}회 입갤 환영합니다
       까 {name} {n}회 티 안 내려다 실패
     `),
@@ -403,7 +453,7 @@ export const LINES = {
       까 {name} {n}회 다른 멤버 영상은 언제 봄 ㅋㅋ
       칭 {name} {n}회 {name}단 종신 회원 등록
       까 {name} {n}회 이건 변명 불가
-      칭 {name} 이름 {n}번 이분 {name} 연구소장
+      칭 {name} 이름 {n}번 {name} 연구소장 취임
     `),
     T(300, `
       칭 {name} {n}회 {name}단 명예 회장으로 추대함
@@ -421,7 +471,7 @@ export const LINES = {
       칭 최애 미정 다섯 명 다 품는 큰 그릇
       까 최애 아직 못 고름 우유부단 인증 ㅋㅋ
       칭 올팬 선언 리센느 전체가 최애
-      까 {n}번 중에 최애 티가 안 남 포커페이스 장인
+      까 {n}번 중에 최애 0명 ㅋㅋ 줏대 실종
     `),
     T(20, `
       칭 멤버 이름 {n}번 골고루 올팬의 정석
@@ -442,11 +492,11 @@ export const LINES = {
   // 6. 최애 변화 — value: how many times the monthly top member changed. {a} first, {b} latest, {n}
   trend: [
     T(0, `
-      칭 몇 달째 최애 {a} 한결같음의 아이콘
+      칭 {a} 말고는 안 보임 한결같음의 아이콘
       까 달마다 1위 {a} 다른 멤버도 기회 좀 줘라 ㅋㅋ
       칭 최애 {a} 고정 이 지조 동상감
       까 최애 {a}에서 한 번도 안 흔들림 고집 인정
-      칭 흔들림 없이 {a} 이분 의리 국가대표
+      칭 흔들림 없이 {a} 의리 국가대표
     `),
     T(1, `
       까 {a}에서 {b}로 갈아탐 ㅋㅋ 다 봤음
@@ -476,8 +526,8 @@ export const LINES = {
     T(5, `
       칭 새벽에 {n}번 새벽반 성실 회원
       까 {at}에 리센느 이 시간에 뭐 하는 중이었냐 ㅋㅋ
-      까 새벽 {p} 감성 슬슬 올라오는 중
-      칭 새벽 {n}번 이분 밤에도 리센느 지킴
+      까 새벽 {p} 슬슬 밤에 절여지는 중
+      칭 새벽 {n}번 밤에도 리센느 지킴
       까 {at} 기록 남음 알리바이 실패
     `),
     T(15, `
@@ -497,7 +547,7 @@ export const LINES = {
     T(50, `
       칭 새벽이 {p} 리센느 새벽의 지배자
       까 절반 넘게 새벽에 봄 야행성 확정 ㅋㅋ
-      칭 새벽 {n}번 이분 밤을 리센느로 채움 존경
+      칭 새벽 {n}번 밤을 리센느로 채움 존경
       까 새벽 {p} 낮에 리센느 보는 게 더 희귀함
       까 {at}에도 리센느 새벽이 본업임?
     `),
@@ -524,7 +574,7 @@ export const LINES = {
       까 {date} {n}개 그날 유튜브 앱 혹사당함 ㅋㅋ
       칭 하루 {n}개 이 화력 레전드
       까 {date} {n}개 그날 폰 뜨거웠을 듯
-      까 하루 {n}개면 거의 리센느 마라톤
+      까 하루 {n}개 절제력 어디 감
     `),
     T(50, `
       칭 {date} 하루 {n}개 ㄷㄷ 이날 기념비 세워야 함
@@ -549,11 +599,11 @@ export const LINES = {
       까 컴백 뒤 {r}배 텐션이 너무 차분함 ㅋㅋ
       칭 컴백 앞뒤로 꾸준 평정심 만렙
       까 하루 {b}개에서 {a}개 컴백인데 이게 다임?
-      칭 컴백인데 {r}배 냉정함 유지 프로 리마인
+      칭 컴백인데 {r}배 냉정함 유지 프로의 자세
       까 컴백 효과 {r}배 남들 다 뛸 때 걷는 중
     `),
     T(2, `
-      칭 컴백 뒤 {r}배 컴백 맞춤형 리마인
+      칭 컴백 뒤 {r}배 컴백 맞춤형 인간
       까 컴백하니까 {r}배 컴백 때만 불타는 타입 ㅋㅋ
       칭 하루 {b}개에서 {a}개 컴백 버프 제대로 받음
       까 컴백 뒤 하루 {a}개 평소엔 얼마나 쉰 거임
@@ -653,7 +703,7 @@ export const LINES = {
       까 실시간 {n}번 라방 알림 소리에 반응하는 몸 ㅋㅋ
       칭 실시간 입장 {n}번 라방 지박령 인증
       까 라방 실시간 {n}번 공지 뜨면 바로 대기 탐
-      칭 실시간 {n}번 이분 라방 귀빈석 고정
+      칭 실시간 {n}번 라방 귀빈석 고정
     `),
     T(10, `
       칭 실시간 {n}번 ㄷㄷ 라방 상주 인원 1호
@@ -678,14 +728,14 @@ export const LINES = {
       까 '{q}' 검색 기록 박제 ㅋㅋ
       칭 검색 {n}번 리센느 찾아다니는 성실함
       까 검색창에 '{q}' 이거 갤에 올려도 됨?
-      칭 리센느 검색 {n}번 이분 검색창 장인
+      칭 리센느 검색 {n}번 검색창 장인
     `),
     T(20, `
       칭 리센느 검색 {n}번 검색창 상주 인원
       까 '{q}' 1위 검색 기록이 고백임 ㅋㅋ
       칭 검색 {n}번 리센느 검색량 일등공신
       까 검색 {n}번 북마크라는 기능이 있음
-      칭 '{q}' 이 검색어 센스 고트임
+      칭 '{q}' 검색어 센스 박수 받아야 함
     `),
     T(100, `
       칭 리센느 검색 {n}번 ㄷㄷ 검색창 원주민
@@ -722,7 +772,7 @@ export const LINES = {
     T(100, `
       칭 {d}일 연속 출석 ㄷㄷ 개근계의 전설
       까 {d}일 동안 하루도 안 쉼 무섭다 진짜 ㅋㅋ
-      칭 {d}일 개근 이분 리센느 출석부 그 자체
+      칭 {d}일 개근 리센느 출석부 그 자체
       까 {d}일 연속 이 정도면 숨 쉬듯이 리센느
       칭 {d}일 연속 개근상 말고 공로상 드려야 함
     `),
@@ -763,9 +813,9 @@ export const LINES = {
   // 14'. 리센느 비율이 높을 때 (>= 50%) — value: share in %. {p}
   shareHigh: [
     T(0, `
-      칭 유튜브 절반 넘게 리센느 과반 득표
+      칭 유튜브 {p}가 리센느 절반 접수 완료
       까 리센느 {p} 유튜브를 리센느 전용 앱으로 쓰네 ㅋㅋ
-      칭 {p}가 리센느 이건 압승
+      칭 {p}가 리센느 이 정도면 본진 확정
       까 리센느 {p} 나머지는 잠깐 한눈판 거
       칭 유튜브 {p}를 리센느로 채움 정성 인정
     `),
@@ -774,7 +824,7 @@ export const LINES = {
       까 리센느 {p} 유튜브 프리미엄 리센느 요금제 씀? ㅋㅋ
       칭 리센느 {p} 유튜브에 리센느 지점 냄
       까 리센느 {p} 딴 영상은 실수로 누른 듯
-      칭 유튜브 {p} 리센느 이분 계정이 곧 리센느 채널
+      칭 유튜브 {p} 리센느 이 계정이 곧 공식 채널
     `),
     T(85, `
       칭 리센느 {p} 유튜브 계정 명의 변경 ㄱㄱ
@@ -788,7 +838,14 @@ export const LINES = {
       까 리센느 {p} 나머지 몇 개는 뭔지 해명 ㄱㄱ
       칭 {p} 리센느 이건 리센느 원액
       까 리센느 {p} 유튜브 말고 리센느튜브 씀 ㅋㅋ
-      칭 유튜브 {p}가 리센느 이분 계정은 리센느 박물관
+      칭 유튜브 {p}가 리센느 이 계정은 리센느 박물관
+    `),
+    T(100, `
+      칭 유튜브 {p} 리센느 순도 백퍼 인증
+      까 리센느 {p} ㅋㅋ 유튜브 앱 이름 바꿔야 함
+      칭 {p} 리센느 이 계정 국보 지정
+      까 리센느 {p} 다른 영상은 존재를 모름
+      칭 리센느 {p} ㄷㄷ 유튜브 계정 하나를 통째로 바침
     `),
   ],
 
@@ -813,7 +870,7 @@ export const LINES = {
       까 {n}번 재생 가사 다 외웠으면 손 ㅋㅋ
       칭 리센느 노래 {n}번 귀에 리센느 문신함
       까 뮤직 {n}번 다른 가수 노래는 들어 봄?
-      칭 {n}번 재생 이분 리센느 음원 지킴이
+      칭 {n}번 재생 리센느 음원 지킴이
     `),
     T(1000, `
       칭 유튜브 뮤직 {n}번 ㄷㄷ 스밍계 1황
@@ -844,15 +901,15 @@ export const LINES = {
       칭 올해의 영상 {n}번 대상 수상 확정
       까 올해 {n}번 일 년 내내 이것만 본 듯 ㅋㅋ
       칭 {n}번 돌린 올해의 영상 연말 시상식 주인공
-      까 올해 {n}번 이 영상한테 연말 선물 줘야 함
-      칭 올해 {n}번 이분 올해 덕질 최우수상
+      까 올해 {n}번 그 영상 이제 질릴 때 됐음
+      칭 {n}번 돌림 올해 덕질 최우수상
     `),
     T(50, `
       칭 올해의 영상 {n}번 ㄷㄷ 대상에 공로상까지
       까 올해 {n}번 2026년은 이 영상으로 요약 끝 ㅋㅋ
       칭 {n}번 올해 이 영상 조회수 님이 다 올림
       까 올해 같은 거 {n}번 내년에도 이럴 거 다 앎
-      칭 올해 {n}번 이분 연말 시상식 단독 수상
+      칭 올해 {n}번 연말 시상식 단독 수상
     `),
   ],
 
@@ -870,7 +927,7 @@ export const LINES = {
       까 리센느 1개 결산이 한 줄로 끝남 ㅋㅋ
       칭 1개로 결산 뽑은 용기 대담함 국가대표
       까 딱 1개 보고 결산 스포부터 보는 타입
-      칭 첫 1개 입갤 미래의 고인물 등장
+      칭 첫 1개 미래의 고인물 등장 예고
     `),
     T(2, `
       칭 리센느 {n}개로 결산 뽑은 패기 떡잎부터 다름
@@ -886,23 +943,23 @@ export const LINES = {
     T(0, `
       까 결산 끝 짧고 굵게 끝남 ㅋㅋ
       칭 이 정도면 내년 결산 두꺼워질 상
-      까 여기까지 리센느 {n}번 다음 결산 때 보자
+      까 {n}번이 다임? 다음 결산 땐 분발 좀
       칭 {n}번의 기록 갤에 박제하고 가셈
-      까 결산 다 봤으면 인증 ㄱㄱ 혼자 보기 아까움
+      까 다 봤으면 인증 ㄱㄱ 짧아서 금방 올림
     `),
     T(100, `
       칭 {n}번 덕질 결산 끝 이분께 박수 세 번
       까 결산 보고 거울치료 당했으면 인증 ㄱㄱ
       칭 이 결산 갤에 올리면 개추 각 ㄷㄷ
-      까 리센느 {n}번 정산 끝 다들 뽑아 와 ㅋㅋ
+      까 {n}번 정산 끝 ㅋㅋ 생각보다 많이 봤지?
       칭 {n}번 덕질 한 장 요약 가보로 남기셈
     `),
     T(1000, `
-      까 이 기록 갤에 올릴 용기 ㅇㅈ 다음 타자 나와라
-      칭 리센느 {n}번 결산 끝 다들 경례
-      까 {n}번 결산 보고 놀랐으면 정상임 ㅋㅋ
+      칭 이 기록 갤에 올릴 용기 ㅇㅈ 다음 타자 나와라
+      칭 {n}번 결산 끝 다들 경례
+      까 {n}번 ㅋㅋ 결산 길이부터 정상 아님
       칭 이 결산 액자에 걸어 두셈
-      까 리센느 {n}번 이 기록 이기는 사람 나와 보셈
+      칭 {n}번 이 기록 이기는 사람 나와 보셈
     `),
   ],
 
@@ -947,14 +1004,14 @@ export const LINES = {
       칭 라방으로 입덕 시작부터 코어함
       까 첫 영상이 라방 수다에 넘어간 타입 ㅋㅋ
       칭 라방 보고 입덕 날것의 매력 아는 분
-      까 라방으로 들어옴 입문 루트가 고인물 같음
+      까 라방으로 입덕 순서 완전 거꾸로 감
       칭 라방 입덕 시작부터 찐 루트
     `),
     T(6, `
       칭 자컨으로 입덕 예능감에 치인 분
       까 첫 영상이 자컨 웃다가 입덕함 ㅋㅋ
       칭 자컨 입덕 리센느 매력 제대로 아는 분
-      까 자컨 하나 보러 왔다가 정착
+      까 자컨 하나 보러 왔다가 눌러앉음
       칭 공식 채널 자컨으로 입덕 성골 루트
     `),
   ],
@@ -1033,7 +1090,7 @@ export const LINES = {
       까 피크가 {h} 이 시간대 정상 아님
     `),
     T(5, `
-      칭 {h}에 제일 많이 봄 아침형 리마인
+      칭 {h}에 제일 많이 봄 아침형 인간 인증
       까 {h} 리센느 하루를 리센느로 시작함 ㅋㅋ
       칭 {h}가 피크 리센느로 모닝 루틴 완성
       까 {h}부터 리센느 부지런 떠네
@@ -1042,7 +1099,7 @@ export const LINES = {
     T(12, `
       까 제일 많이 본 시각 {h} 대낮부터 리센느 ㅋㅋ
       칭 {h} 피크 한낮의 리센느 수호자
-      까 {h}에 리센느 해 떠 있을 때 당당하게 봄
+      까 {h}에 리센느 해 떠 있는데 벌써 이럼
       칭 {h}가 피크 리센느로 한낮 충전
       까 {h} 최다 리센느 보느라 해 지는 줄 모름
     `),
@@ -1050,13 +1107,13 @@ export const LINES = {
       칭 {h}가 피크 리센느 정식 코스 요리
       까 {h} 피크 리센느 시간 따로 정해 둔 듯 ㅋㅋ
       칭 {h} 최다 리센느 프라임 타임 장악
-      까 {h}만 되면 리센느 시계보다 정확함
+      까 {h}만 되면 리센느 켜는 거 다 앎
       칭 {h}에 리센느 저녁 메뉴는 리센느
     `),
     T(21, `
       까 제일 많이 본 시각 {h} 밤마다 리센느 야식 ㅋㅋ
       칭 {h} 피크 리센느 야간 정주행 전문가
-      까 {h} 최다 하루 마감은 리센느로 함
+      까 {h} 최다 밤마다 같은 자리 같은 리센느
       칭 {h}의 리센느 야간 감성 아는 분
       까 {h} 리센느 내일은 내일의 리센느가 있음
     `),
@@ -1089,7 +1146,7 @@ export const LINES = {
       칭 토요일 리센느 {n}번 주말 전세 냄
       까 토요일 최다 주말 시간표 리센느로 꽉 참 ㅋㅋ
       칭 {wd} {n}번 주말 덕질의 정석
-      까 토요일만 되면 리센느 폭주 주말형 리마인
+      까 토요일만 되면 리센느 폭주 주말에만 불탐
       칭 {wd}에 제일 많이 봄 리센느 주말 특집 단독 시청
     `),
   ],
@@ -1121,7 +1178,7 @@ export const LINES = {
       칭 {t} 동안 {n}개 이 체력 국대 뽑아야 됨
       까 {n}개 연속 ㅋㅋ '계속 시청하시겠습니까' 몇 번 누름
       칭 {date} {n}개 연속 ㄷㄷ 이건 기록 보관소행
-      까 {t} 논스톱 리센느 마라톤 완주
+      까 {t} 논스톱 쉬는 시간 개념 없음
       칭 연속 {n}개 몰아 보기 세계 챔피언
     `),
   ],
@@ -1183,7 +1240,7 @@ export const LINES = {
     `),
     T(60, `
       칭 리센느만 본 날 {n}일 ㄷㄷ 리센느 외길 명인
-      까 {n}일을 리센느만 유튜브 다른 버튼은 장식 ㅋㅋ
+      까 딴 영상 하나도 없는 날 {n}일 ㅋㅋ 외골수 인증
       칭 순정 {n}일 이분 앞에서 지조 얘기 금지
       까 리센느만 본 날 {n}일 딴 영상 보는 법 까먹음
       칭 리센느 온리 {n}일 이 기록 영구 보존
@@ -1225,32 +1282,32 @@ export const LINES = {
   // 27. 멤버 조합 — value: titles naming both members. {a}{b} reads as the pair's name, {n}
   pair: [
     T(0, `
-      칭 {a}{b} {n}번 조합 맛집 찾아냄
-      까 {a}{b} 영상 {n}번 조합 덕질 입문 ㅋㅋ
+      칭 {a}·{b} {n}번 조합 맛집 찾아냄
+      까 {a}·{b} 영상 {n}번 조합 덕질 입문 ㅋㅋ
       칭 {a} {b} 같이 나온 거 {n}번 케미 감별사
       까 {a}랑 {b} 조합 {n}번 취향 들킴
-      칭 {a}{b} {n}번 조합 덕질 첫 단추
+      칭 {a}·{b} {n}번 조합 덕질 첫 단추
     `),
     T(10, `
-      칭 {a}{b} 조합 {n}번 이 조합 공식 지지자
-      까 {a}{b} {n}번 조합 덕질 중증 ㅋㅋ
+      칭 {a}·{b} 조합 {n}번 이 조합 공식 지지자
+      까 {a}·{b} {n}번 조합 덕질 중증 ㅋㅋ
       칭 {a}랑 {b} 같이 나온 거 {n}번 케미 연구원
-      까 {a}{b} 조합 {n}번 이 조합 영상만 골라 봄
-      칭 {a}{b} {n}번 이 조합 홍보대사 임명
+      까 {a}·{b} 조합 {n}번 이 조합 영상만 골라 봄
+      칭 {a}·{b} {n}번 이 조합 홍보대사 임명
     `),
     T(40, `
-      칭 {a}{b} {n}번 조합 덕질계 거물
-      까 {a}{b} {n}번 이 조합엔 약한 거 빼박 ㅋㅋ
-      칭 {a}{b} {n}번 이 조합 팬클럽 회장
-      까 {a}{b} 영상만 {n}번 조합 편애 인정?
-      칭 {a}{b} {n}번 이 조합 연구 논문 써도 됨
+      칭 {a}·{b} {n}번 조합 덕질계 거물
+      까 {a}·{b} {n}번 이 조합엔 약한 거 빼박 ㅋㅋ
+      칭 {a}·{b} {n}번 이 조합 팬클럽 회장
+      까 {a}·{b} 영상만 {n}번 조합 편애 인정?
+      칭 {a}·{b} {n}번 이 조합 연구 논문 써도 됨
     `),
     T(150, `
-      칭 {a}{b} 조합 {n}번 ㄷㄷ 이 조합 1황
-      까 {a}{b} {n}번 이 조합 없으면 유튜브 안 켤 듯
-      칭 {a}{b} {n}번 이 조합 매니저급
-      까 {a}{b} {n}번 조합 덕질 말기
-      칭 {a}{b} 조합 {n}번 이 조합 수호신
+      칭 {a}·{b} 조합 {n}번 ㄷㄷ 이 조합 1황
+      까 {a}·{b} {n}번 이 조합 없으면 유튜브 안 켤 듯
+      칭 {a}·{b} {n}번 이 조합 매니저급
+      까 {a}·{b} {n}번 조합 덕질 말기
+      칭 {a}·{b} 조합 {n}번 이 조합 수호신
     `),
   ],
 
@@ -1268,7 +1325,7 @@ export const LINES = {
       까 {song} {n}번 나오면 못 넘김 ㅋㅋ
       칭 {song} {n}번 이 곡 전도사 등판
       까 {song} 버전만 {v}개 같은 노래 다른 옷
-      칭 {song} {n}번 이분 앞에서 이 곡 얘기 금지
+      칭 {song} {n}번 이 곡은 이 사람한테 물어봐
     `),
     T(50, `
       칭 {song} {n}번 버전 {v}개 수집 장인
@@ -1296,7 +1353,7 @@ export const LINES = {
       까 {show} 몇 번 본 게 전부 음방 입문 단계
     `),
     T(5, `
-      칭 음방 {t}번 본업 챙기는 모범 리마인
+      칭 음방 {t}번 본업 챙기는 모범생
       까 {show}만 {n}번 채널 고정함? ㅋㅋ
       칭 음방 {t}번 무대 맛을 아는 분
       까 {show} {n}번 최애 방송사 들킴
@@ -1306,7 +1363,7 @@ export const LINES = {
       칭 음방 {t}번 본업 덕질 상위권
       까 {show} {n}번 이 정도면 {show} 고정 시청자 ㅋㅋ
       칭 음방 {t}번 본업 출석부 개근
-      까 음방 {t}번 엔딩 요정까지 다 외움
+      까 음방 {t}번 엔딩 컷까지 다 외움
       칭 {show} {n}번 {show} 명예 시청자
     `),
     T(60, `
@@ -1349,7 +1406,7 @@ export const LINES = {
       까 정주행 {p} 이 정도면 남은 것도 그냥 보셈
     `),
     T(90, `
-      칭 공식 영상 {p} 봄 이분 공식 채널 그 자체
+      칭 공식 영상 {p} 봄 공식 채널 그 자체
       까 {left}개 남음 그 {left}개 일부러 남긴 거임? ㅋㅋ
       칭 {total}개 중 {seen}개 ㄷㄷ 공식 채널 명예 직원
       까 정주행 {p} 완주 직전에 멈추는 거 무슨 심리
@@ -1391,7 +1448,7 @@ export const LINES = {
       칭 {m}번 중 {n}번 정각 입장 ㄷㄷ 리센느 시계 그 자체
       까 정각 입장 {n}번 몇 분 전부터 대기 탔지 ㅋㅋ
       칭 최초 공개 {n}번 정각 시보 대신 써도 됨
-      까 {m}번 중 {n}번 알람이 님을 따라 함
+      까 {m}번 중 {n}번 정각 ㅋㅋ 공개 시간 외우고 다님
       칭 정각 입장 {n}번 칼같은 리마인 표본
     `),
   ],
@@ -1478,7 +1535,7 @@ export const LINES = {
       까 기념일 {m}번 다 놓침 생일 알림 켜 두셈
     `),
     T(1, `
-      칭 기념일 {m}번 중 {n}번 출석 생일상 차린 리마인
+      칭 기념일 {m}번 중 {n}번 출석 생일상 차린 분
       까 기념일 {miss}번 결석 그날들 알리바이 제출 바람 ㅋㅋ
       칭 생일·데뷔일 {n}번 출석 축하 담당
       까 {m}번 중 {n}번 기념일 출석률 반성하셈
@@ -1495,7 +1552,7 @@ export const LINES = {
       칭 기념일 {m}번 전부 출석 개근상 드림
       까 기념일 {m}번 하나도 안 빠짐 무섭다 ㅋㅋ
       칭 생일·데뷔일 {m}번 다 챙김 ㄷㄷ 축하의 신
-      까 기념일 개근 생일 알림 님이 제일 빠름
+      까 기념일 개근 ㅋㅋ 생일 달력 외우고 다님
       칭 기념일 {m}번 개근 리센느 공식 축하 사절단
     `),
   ],
@@ -1537,6 +1594,94 @@ export const LINES = {
       칭 {x}배 차이에도 리센느 결산 뽑음 ㄷㄷ 의리 하나는 1등
       까 바람 지수 {x}배 리센느는 가끔 들르는 맛집
       까 {ch} {n}번 이 정도면 거기 고인물
+    `),
+  ],
+
+  // 36. 입덕 기수 — value: era group of the first RESCENE video (0 데뷔 전, 1 데뷔·LOVE ATTACK, 2 Glow Up·Deja Vu·나연수,
+  // 3 Bloom·안원잘부·거제 야호, 4 역주행·첫 1위, 5 With and later). {label} '○○ 기수' as Stats writes it.
+  era: [
+    T(0, `
+      칭 {label} ㄷㄷ 남들보다 먼저 대기 탄 분
+      까 {label} ㅋㅋ 될 줄 알고 미리 찜함
+      칭 데뷔 전 입덕 이건 개국 공신 그 자체
+      까 데뷔 전부터 봄 ㅋㅋ 예언가임?
+      칭 {label} 리센느 역사 1페이지 등장인물
+    `),
+    T(1, `
+      칭 {label} 고대 리마인 인증 ㄷㄷ
+      까 {label} ㅋㅋ 고인물 냄새 진동
+      칭 {label} 원년 팬 대우 받아야 함
+      까 {label} 라떼는 소리 할 자격 있음
+      칭 {label} 리센느 화석 박물관행
+    `),
+    T(2, `
+      칭 {label} 이제 어엿한 중견 리마인
+      까 {label} ㅋㅋ 고인물이라 하긴 애매함
+      칭 {label} 리센느 성장기 직관한 분
+      까 {label} 고대 리마인 앞에선 아직 막내
+      칭 {label} 리센느 허리 라인의 든든함
+    `),
+    T(3, `
+      칭 {label} 들어온 타이밍 기가 막힘
+      까 {label} ㅋㅋ 유입 티 아직 남아 있음
+      칭 {label} 좋을 때 와서 제대로 즐기는 분
+      까 {label} 고인물 되려면 아직 멀었음
+      칭 {label} 떡상 직전 탑승 눈치 백 단
+    `),
+    T(4, `
+      칭 {label} 잘나갈 때 딱 탑승한 분
+      까 {label} ㅋㅋ 뜨고 나서 온 거 티 남
+      칭 {label} 리센느 전성기 개막 동기
+      까 {label} 상승 열차 무임승차 ㅋㅋ
+      칭 {label} 늦게 와도 화력은 고인물급
+    `),
+    T(5, `
+      까 {label} ㅋㅋ 따끈따끈한 뉴비
+      칭 {label} 컴백 맞춰 정확히 입장 ㄷㄷ
+      까 {label} 뉴비가 결산부터 뽑는 패기
+      칭 {label} 쌓을 기록이 더 많은 분
+      까 {label} 고인물들 앞에선 숨 죽이셈
+    `),
+  ],
+
+  // 37. 그날의 나 — one story marker on the map; a kicker under the note, <= 20 characters.
+  // value: 0 그날 0개 · 1 그날 몇 개 · 2 생일에 봄 · 3 컴백·1위 같은 날 10개 이상 · 4 그날 그 영상을 봄.
+  // The note above already shows the count or the time, so kickers don't repeat them.
+  thatDay: [
+    T(0, `
+      까 하필 이날 결석 ㅋㅋ
+      까 역사적인 날 0개 실화냐
+      칭 이날은 마음으로 응원함
+      까 그날만 리센느 휴무
+      까 이날 출석부 빈칸
+    `),
+    T(1, `
+      칭 이날도 출석 완료
+      까 소박하게 챙기고 퇴장
+      칭 그날의 증인 인증
+      까 딱 할 만큼만 봄 ㅋㅋ
+      칭 역사 현장 출석 도장
+    `),
+    T(2, `
+      칭 생일 출석 ㄷㄷ
+      칭 생일상 차려 드림
+      까 선물은 조회수로 대신함
+      칭 생일 당일 출석 인정
+      까 생일에도 리센느 ㅋㅋ 당연함
+    `),
+    T(3, `
+      칭 그날 축제 개최 ㄷㄷ
+      까 신난 거 다 티 남 ㅋㅋ
+      칭 화력 지원 완료
+      까 그날 정신 못 차림 ㅋㅋ
+      칭 역사의 한 장면 출석
+    `),
+    T(4, `
+      칭 현장 인증 ㄷㄷ 역사의 1열
+      칭 놓칠 리가 없지 찐이다
+      까 딱 그 시간에 보고 있었네 ㅋㅋ
+      칭 역사의 현장 출석
+      까 그날 기록 박제됨 못 숨김
     `),
   ],
 };
