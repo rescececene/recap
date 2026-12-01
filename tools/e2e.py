@@ -148,15 +148,34 @@ def prime(c):
     pg.wait_for_timeout(1500)  # let the file screen's own background settle too
 
 
+def _zero_after_pick(c, fx):
+    mark = len(c.reqs)
+    c.result(fx['ok'])
+    after = [r for r in c.reqs[mark:] if not r[1].startswith(('blob:', 'data:'))]
+    assert not after, f'requests after file pick: {after[:10]}'
+
+
 def c4_no_upload(br, base, fx, eng):
-    """After a file is chosen the page makes NO network request at all (blob:/data: only)."""
+    """After a file is chosen the page makes NO network request at all (blob:/data: only).
+    (a) fresh unprimed page, (b) page that already visited every screen."""
+    c = Ctx(br, base)
+    try:
+        c.open()
+        c.pg.wait_for_function('window.__recap.workerReady === true && window.__recap.bgDone === true', timeout=30000)
+        c.pg.wait_for_load_state('networkidle')
+        try:
+            _zero_after_pick(c, fx)
+        except AssertionError as e:
+            raise AssertionError(f'(a) unprimed: {e}')
+    finally:
+        c.close()
     c = Ctx(br, base)
     try:
         c.open(); prime(c)
-        mark = len(c.reqs)
-        c.result(fx['ok'])
-        after = [r for r in c.reqs[mark:] if not r[1].startswith(('blob:', 'data:'))]
-        assert not after, f'requests after file pick: {after[:10]}'
+        try:
+            _zero_after_pick(c, fx)
+        except AssertionError as e:
+            raise AssertionError(f'(b) primed: {e}')
     finally:
         c.close()
 

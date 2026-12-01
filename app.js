@@ -77,6 +77,21 @@ window.__recap.ready = (async () => {
   S.assets = await loadAssets('./');
   rearm(); // load the reader code now, so going offline later (or a bad signal) cannot break reading
 })();
+// Screen backgrounds and fonts: fetch them all now (same files for every visitor) so nothing is requested after a file is picked.
+S.pics = [];
+window.__recap.bgReady = window.__recap.ready.then(() => Promise.all([
+  ...['hero', 'geoje', 'osaka', 'seoul'].map((n) => {
+    const im = new Image(); S.pics.push(im);
+    im.src = `img/bg_${n}.webp?v=20261202c`;
+    return im.decode().catch(() => {});
+  }),
+  ...(S.cat?.sprite?.files ?? []).map((f) => { // 도장깨기 thumbnail sheets
+    const im = new Image(); S.pics.push(im);
+    im.src = `data/${f}?v=20261202c`;
+    return im.decode().catch(() => {});
+  }),
+  ...[...document.fonts].map((f) => f.load().catch(() => {})),
+])).catch(() => {}).then(() => { window.__recap.bgDone = true; });
 window.__recap.ready.catch(() => {});
 
 // ---- file -> worker
