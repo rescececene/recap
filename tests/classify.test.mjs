@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadCatalog } from '../src/catalog.js';
+import { isRescene, canFeature, isResceneMusic, membersIn, isFancam, isResceneQuery } from '../src/classify.js';
+
+const cat = loadCatalog(JSON.parse(readFileSync(new URL('./fixtures/catalog.mini.json', import.meta.url), 'utf8')));
+
+test('loadCatalog structures', () => {
+  assert.equal(cat.byId.size, 6);
+  assert.ok(cat.related.has('REL00000001') && cat.fanChannels.has('UCfan0000000000000000001') && cat.noFeature.has('NOFEAT00001'));
+  assert.ok(cat.channels.has('UCtKtCiaWRz-d3EZn2xd1mdA') && cat.channels.has('UCsecond00000000000000001'));
+  assert.ok(cat.topicIds.has('UCtopic0000000000000000001'));
+  const mv = cat.byId.get('MVxxxxxxxxx');
+  assert.equal(mv.views, 5000000); assert.equal(mv.official, true);
+  assert.equal(cat.byId.get('VIDEO000001').official, false);
+  assert.equal(cat.comebacks.length, 1);
+});
+
+test('isRescene', () => {
+  assert.ok(isRescene({id:'MVxxxxxxxxx',title:'x',ch:null,chId:null}, cat));
+  assert.ok(isRescene({id:'zzzzzzzzzzz',title:'x',ch:'RESCENE',chId:'UCtKtCiaWRz-d3EZn2xd1mdA'}, cat));
+  assert.ok(isRescene({id:'zzzzzzzzzzz',title:'Rescene 미나미 직캠',ch:'MBCkpop',chId:'UCx'}, cat));
+  assert.ok(!isRescene({id:'zzzzzzzzzzz',title:'미나미 직캠',ch:'MBCkpop',chId:'UCx'}, cat));
+  assert.ok(isRescene({id:'REL00000001',title:'귀여운 순간',ch:'누군가',chId:'UCy'}, cat));
+  assert.ok(isRescene({id:'zzzzzzzzzzz',title:'오늘의 영상',ch:'팬채널',chId:'UCfan0000000000000000001'}, cat));
+  assert.ok(!isRescene({id:'zzzzzzzzzzz',title:'어딜 감히 메이한테 덤벼 #오버워치 #메이',ch:'게임',chId:'UCz'}, cat));
+  assert.ok(isRescene({id:'zzzzzzzzzzz',title:'둘이 붙여놓으면 #원이 #미나미',ch:'모음',chId:'UCz'}, cat));
+  assert.ok(isRescene({id:'zzzzzzzzzzz',title:'제나 안원잘부 모먼트',ch:'모음',chId:'UCz'}, cat));
+});
+
+test('canFeature', () => {
+  assert.ok(!canFeature('NOFEAT00001', cat) && canFeature('MVxxxxxxxxx', cat));
+});
+
+test('isResceneMusic', () => {
+  assert.ok(isResceneMusic({id:'a',title:'t',ch:'x',chId:'UCtopic0000000000000000001',music:true}, cat));
+  assert.ok(!isResceneMusic({id:'a',title:'t',ch:'x',chId:'UCtopic0000000000000000001',music:false}, cat));
+  assert.ok(isResceneMusic({id:'MVxxxxxxxxx',title:'t',ch:'x',chId:'u',music:true}, cat));
+  assert.ok(!isResceneMusic({id:'a',title:'t',ch:'x',chId:'u',music:true}, cat));
+});
+
+test('membersIn', () => {
+  assert.deepEqual(membersIn('[RESCENE] 미나미의 하루'), ['미나미']);
+  assert.deepEqual(membersIn('원이랑 리브 브이로그'), ['원이','리브']);
+  assert.deepEqual(membersIn('올리브 오일 메이크업'), []);
+  assert.deepEqual(membersIn('RESCENE WONI FanCam'), ['원이']);
+  assert.deepEqual(membersIn('Best of May'), []);
+});
+
+test('isFancam / isResceneQuery', () => {
+  assert.ok(isFancam('4K 직캠') && isFancam('FanCam') && isFancam('Focus') && !isFancam('캠핑 브이로그'));
+  assert.ok(isResceneQuery('리센느 직캠') && !isResceneQuery('미나미'));
+});
