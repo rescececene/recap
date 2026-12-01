@@ -180,7 +180,7 @@ export function computeStats(data, cat, opts) {
     if (best) yearVideo = { id: best.id, title: best.title, count: best.count, durSec: best.durSec };
   }
 
-  const ctx = { cat, all, yt, Rall, R, Y, inP, p0, p1, today, events, period, fe, titleOf, group, byCountThenId, firstWatch: Rall[0] ?? null, searches };
+  const ctx = { opts, first, cat, all, yt, Rall, R, Y, inP, p0, p1, today, events, period, fe, titleOf, group, byCountThenId, firstWatch: Rall[0] ?? null, searches };
   return {
     period,
     first, daysSinceFirst,

@@ -1,6 +1,6 @@
 // Spec 7-2 extra fields (topics 18-34). Called by computeStats with its shared context.
 import { membersIn, isFancam, isResceneQuery, MEMBERS } from './classify.js';
-import { DAY_MS, dayNum, dayStr, hourOf, weekdayOf, dayNumOfStr } from './kst.js';
+import { DAY_MS, dayNum, dayStr, dateStr, dayStart, clockStr, hourOf, weekdayOf, dayNumOfStr } from './kst.js';
 
 const BINGE_GAP_MS = 30 * 60e3;
 const BINGE_MIN = 3;
@@ -43,7 +43,8 @@ function songCounter(name, low) {
 const asc = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function computeMore(ctx) {
-  const { cat, all, Rall, R, Y, inP, p0, today, events, fe, titleOf, group, firstWatch, searches } = ctx;
+  const { eras = [], story = [] } = ctx.opts;
+  const { cat, all, yt, Rall, R, Y, inP, p0, today, events, fe, titleOf, group, firstWatch, searches } = ctx;
 
   // entryPath: kind of the very first RESCENE watch
   let entryPath = null;
@@ -176,6 +177,34 @@ export function computeMore(ctx) {
     if (evs.length) onTime = { count: evs.filter((x) => (watchTimes.get(x.v.id) ?? []).some((t) => t >= x.s && t <= x.s + ON_TIME_MS)).length, total: evs.length };
   }
 
+  // entryEra: era containing the first RESCENE watch (whole record)
+  let entryEra = null;
+  if (ctx.first) {
+    const d = ctx.first.date;
+    const e = [...eras].reverse().find((x) => x.from <= d);
+    entryEra = e ? { key: e.key, name: e.name, label: `${e.name} 기수` } : { key: 'predebut', name: '데뷔 전', label: '데뷔 전 기수' };
+  }
+
+  // thatDay: story markers inside [first date, today] and the period
+  let thatDay = [];
+  if (ctx.first && Number.isFinite(today)) {
+    const d0 = ctx.first.date, d1 = dateStr(today);
+    for (const m of [...story].sort((a, b) => asc(a.date, b.date))) {
+      const mt = dayStart(m.date);
+      if (m.date < d0 || m.date > d1 || !inP(mt)) continue;
+      const ids = new Set((m.videos ?? []).map((x) => x.id));
+      const sameDay = yt.filter((w) => dateStr(w.t) === m.date);
+      const saw = sameDay.find((w) => ids.has(w.id));
+      thatDay.push({ date: m.date, title: m.title, kind: m.kind, count: sameDay.filter((w) => rSet.has(w)).length, sawVideo: !!saw, sawAt: saw ? clockStr(saw.t) : null });
+    }
+  }
+
+  // todo: official non-short videos never watched
+  const ytIds = new Set(yt.map((w) => w.id));
+  const todoItems = cat.videos.filter((v) => v.official && v.kind !== 'short' && !ytIds.has(v.id) && fe(v.id))
+    .sort((a, b) => b.views - a.views || b.pub - a.pub || asc(a.id, b.id)).map((v) => ({ id: v.id, title: v.title, views: v.views, pub: v.pub }));
+  const todo = todoItems.length ? { total: todoItems.length, items: todoItems } : null;
+
   // others: non-RESCENE channels (names only, never titles)
   const oc = new Map();
   let otherTotal = 0;
@@ -222,5 +251,5 @@ export function computeMore(ctx) {
     if (set.size) anniv = { attended: [...set].filter((n) => rDays.has(n)).length, total: set.size };
   }
 
-  return { entryPath, firstFancam, firstSearch, others, hours, peakHour, weekday, binge, hiatus, onlyDays, dayRepeat, pair, song, shows, completion, onTime, lowest, backfill, anniv };
+  return { entryPath, firstFancam, firstSearch, others, entryEra, thatDay, todo, hours, peakHour, weekday, binge, hiatus, onlyDays, dayRepeat, pair, song, shows, completion, onTime, lowest, backfill, anniv };
 }

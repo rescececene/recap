@@ -25,10 +25,11 @@ test('empty input: every card null, no NaN', () => {
     const s = run([], { period });
     assert.equal(s.resceneCount, 0); assert.equal(s.ytCount, 0); assert.equal(s.share, 0); assert.equal(s.little, true);
     for (const k of ['first', 'daysSinceFirst', 'lengthHours', 'shortsShare', 'top3', 'fancam', 'member', 'memberTrend', 'dawn', 'peak', 'comeback', 'fastest', 'live', 'search', 'streak', 'music', 'yearVideo',
-      'entryPath', 'firstFancam', 'firstSearch', 'others', 'peakHour', 'weekday', 'binge', 'hiatus', 'dayRepeat', 'pair', 'song', 'shows', 'completion', 'onTime', 'lowest', 'anniv']) {
+      'entryPath', 'firstFancam', 'firstSearch', 'others', 'entryEra', 'todo', 'peakHour', 'weekday', 'binge', 'hiatus', 'dayRepeat', 'pair', 'song', 'shows', 'completion', 'onTime', 'lowest', 'anniv']) {
       assert.equal(s[k], null, k);
     }
     assert.equal(s.hours.length, 24); assert.ok(s.hours.every((x) => x === 0));
+    assert.deepEqual(s.thatDay, []);
     assert.equal(s.onlyDays, 0); assert.equal(s.backfill, 0);
     const bad = [];
     (function walk(v, p) { if (typeof v === 'number' && !Number.isFinite(v)) bad.push(p); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${p}.${k}`); })(s, 's');
@@ -358,4 +359,40 @@ test('song: ASCII names need quotes or official/ALL-CAPS case; contractions are 
   const cq = mkCat({ videos: [V('MQ', { kind: 'mv', title: "RESCENE 'Don't Stop' MV" })] });
   assert.equal(run(rep(5, (i) => r('X', kst(2026, 5, 1 + i), 'RESCENE t Stop')), {}, cq).song, null); // no junk name
   assert.equal(run(rep(5, (i) => r('X', kst(2026, 5, 1 + i), "RESCENE Don't Stop")), {}, cq).song.name, "Don't Stop");
+});
+
+const ERAS = [{ key: 'debut', name: '데뷔', from: '2024-03-26' }, { key: 'loveattack', name: 'LOVE ATTACK', from: '2024-08-27' }, { key: 'glowup', name: 'Glow Up', from: '2025-02-05' }];
+test('entryEra: era containing the first watch (KST date), predebut before the first era', () => {
+  const e = (y, m, d, h = 12, mi = 0) => run([r('A', kst(y, m, d, h, mi))], { eras: ERAS }).entryEra;
+  assert.deepEqual(e(2024, 8, 26, 23, 59), { key: 'debut', name: '데뷔', label: '데뷔 기수' });
+  assert.equal(e(2024, 8, 27, 0, 0).key, 'loveattack');
+  assert.deepEqual(e(2025, 3, 1), { key: 'glowup', name: 'Glow Up', label: 'Glow Up 기수' });
+  assert.deepEqual(e(2024, 3, 25, 23, 59), { key: 'predebut', name: '데뷔 전', label: '데뷔 전 기수' });
+  assert.equal(run([r('A', kst(2025, 3, 1))], { eras: ERAS, period: '2026' }).entryEra.key, 'glowup');
+  assert.equal(run([], { eras: ERAS }).entryEra, null);
+});
+
+test('thatDay: story markers inside first date..today and the period', () => {
+  const story = [
+    { date: '2026-05-10', kind: 'comeback', title: 'B', videos: [{ id: 'VB' }] },
+    { date: '2026-05-01', kind: 'debut', title: 'A', videos: [{ id: 'VA' }, { id: 'VA2' }] },
+    { date: '2026-04-30', kind: 'x', title: 'before first', videos: [] },
+    { date: '2025-12-31', kind: 'x', title: 'other year', videos: [] },
+    { date: '2027-01-01', kind: 'x', title: 'after today', videos: [] },
+  ];
+  const w = [r('Q', kst(2026, 5, 1, 8)), r('VA2', kst(2026, 5, 1, 21, 7)), r('VA', kst(2026, 5, 1, 22)), other('O', kst(2026, 5, 1, 9)), r('Q', kst(2026, 5, 10, 10))];
+  const s = run(w, { story });
+  assert.deepEqual(s.thatDay, [{ date: '2026-05-01', title: 'A', kind: 'debut', count: 3, sawVideo: true, sawAt: '21:07' }, { date: '2026-05-10', title: 'B', kind: 'comeback', count: 1, sawVideo: false, sawAt: null }]);
+  const s2 = run([r('Q', kst(2025, 12, 30)), ...w], { story, period: '2026' });
+  assert.deepEqual(s2.thatDay.map((x) => x.date), ['2026-04-30', '2026-05-01', '2026-05-10']);
+  assert.deepEqual(run([r('Q', kst(2025, 12, 30)), ...w], { story }).thatDay.map((x) => x.date), ['2025-12-31', '2026-04-30', '2026-05-01', '2026-05-10']);
+});
+
+test('todo: unwatched official non-short videos by views desc, Music ignored, non-featurable skipped', () => {
+  const cat = mkCat({ videos: [V('W', { views: 10 }), V('A', { views: 500, pub: kst(2025, 1, 1) }), V('B', { views: 500, pub: kst(2025, 6, 1) }), V('C', { views: 900 }), V('SH', { kind: 'short', views: 9999 }), V('N', { official: false, views: 5000 }), V('NF', { views: 7000 }), V('M', { views: 1 })], nofeat: ['NF'] });
+  const s = run([r('W', kst(2026, 5, 1)), mus('M', kst(2026, 5, 2), 'x')], {}, cat);
+  assert.deepEqual(s.todo.items.map((x) => x.id), ['C', 'B', 'A', 'M']);
+  assert.equal(s.todo.total, 4);
+  assert.deepEqual(Object.keys(s.todo.items[0]), ['id', 'title', 'views', 'pub']);
+  assert.equal(run([r('W', kst(2026, 5, 1))], {}, mkCat({ videos: [V('W')] })).todo, null);
 });
