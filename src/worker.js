@@ -23,3 +23,4 @@ self.onmessage = async (e) => {
     self.postMessage({ type: 'error', code: err instanceof ReadError ? err.code : 'OTHER', message: String(err?.message || err) });
   }
 };
+self.postMessage({ type: 'ready' }); // all imports loaded: the page knows reading works without more downloads
