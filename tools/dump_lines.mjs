@@ -84,13 +84,15 @@ const CARD = {
   // not a card: one note + kicker per story marker on the map (the kicker is <= 20 characters)
   thatDay: {
     name: '37. 그날의 나 (지도 명소 옆 작은 글씨: 위 칸 표시 + 아래 한마디, 20자 이내)',
-    labels: ['그날 0개', '그날 몇 개 (생일 · 큰날 10개 이상 빼고)', '멤버 생일에 봄', '컴백 · 1위 같은 큰날에 10개 이상', '그날 그 명소 영상을 봄'],
+    labels: ['그날 0개', '그날 몇 개 (생일 · 큰날 10개 이상 빼고)', '멤버 생일에 봄', '컴백 · 1위 같은 큰날에 10개 이상',
+      '그날 그 명소 영상을 봄 (얼마나 빨리 봤는지는 모름)', '그 영상이 올라오고 1시간 안에 봄 (그때만 \'바로\')'],
     item: (i) => [
       { date: '2026-11-03', kind: 'comeback', count: 0, sawVideo: false, sawAt: null },
       { date: '2026-09-16', kind: 'variety', count: 4, sawVideo: false, sawAt: null },
       { date: '2026-11-29', kind: 'birthday', count: 6, sawVideo: false, sawAt: null },
       { date: '2026-11-10', kind: 'win', count: 14, sawVideo: false, sawAt: null },
       { date: '2026-11-03', kind: 'comeback', count: 9, sawVideo: true, sawAt: '22:04' },
+      { date: '2026-11-03', kind: 'comeback', count: 9, sawVideo: true, sawAt: '18:04', lagMin: 4 },
     ][i],
   },
 };

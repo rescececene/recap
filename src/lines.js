@@ -205,17 +205,23 @@ const ERA_GROUP = { predebut: 0, debut: 1, loveattack: 1, glowup: 2, dejavu: 2, 
 
 // 37. 그날의 나: one story marker on the map → which group of kickers fits that day
 const BIG_DAYS = new Set(['comeback', 'win', 'debut', 'award', 'milestone', 'concert']);
+// '바로' (right away) only with proof: lagMin = minutes from the marker video's upload to the fan's watch (optional in Stats).
+const fastProof = (d) => d.lagMin != null && d.lagMin <= 60;
 function thatDayGroup(d) {
-  if (d.sawVideo && d.sawAt) return 4; // saw that marker's own video that day
+  if (d.sawVideo && d.sawAt) return fastProof(d) ? 5 : 4; // saw that marker's own video that day (5: within an hour of upload)
   if (d.count === 0) return 0; // nothing that day
   if (d.kind === 'birthday') return 2;
   if (d.count >= 10 && BIG_DAYS.has(d.kind)) return 3;
   return 1;
 }
-/** Map label for one thatDay item: note ('그날 나: 14개' / '바로 봄 22:04') + a gallery-voice kicker, each <= 20 characters. */
+/**
+ * Map label for one thatDay item: note + a gallery-voice kicker, each <= 20 characters.
+ * note: '그날 나: 14개', or '그날 봄 22:04' when that marker's video was watched that day,
+ * or '바로 봄 22:04' only when item.lagMin <= 60 proves it (Ruling Q: never claim 바로 without proof).
+ */
 export function thatDayLine(d, seed) {
   const at = d.sawAt ? clockKo(d.sawAt) : null;
-  const note = d.sawVideo && at ? `바로 봄 ${at}` : `그날 나: ${num(d.count)}개`;
+  const note = d.sawVideo && at ? `${fastProof(d) ? '바로' : '그날'} 봄 ${at}` : `그날 나: ${num(d.count)}개`;
   const kicker = pickUsable('thatDay', thatDayGroup(d), fnv1a(`${seed >>> 0}|thatDay|${d.date}`), { n: num(d.count), at });
   return { note, kicker };
 }
@@ -1645,7 +1651,8 @@ export const LINES = {
   ],
 
   // 37. 그날의 나 — one story marker on the map; a kicker under the note, <= 20 characters.
-  // value: 0 그날 0개 · 1 그날 몇 개 · 2 생일에 봄 · 3 컴백·1위 같은 날 10개 이상 · 4 그날 그 영상을 봄.
+  // value: 0 그날 0개 · 1 그날 몇 개 · 2 생일에 봄 · 3 컴백·1위 같은 날 10개 이상 · 4 그날 그 영상을 봄 ·
+  // 5 올라오고 1시간 안에 그 영상을 봄 (lagMin <= 60). Only group 5 may imply speed (바로 · 뜨자마자 · 1열 …).
   // The note above already shows the count or the time, so kickers don't repeat them.
   thatDay: [
     T(0, `
@@ -1660,7 +1667,7 @@ export const LINES = {
       까 소박하게 챙기고 퇴장
       칭 그날의 증인 인증
       까 딱 할 만큼만 봄 ㅋㅋ
-      칭 역사 현장 출석 도장
+      칭 그날도 출석 도장 쾅
     `),
     T(2, `
       칭 생일 출석 ㄷㄷ
@@ -1674,14 +1681,21 @@ export const LINES = {
       까 신난 거 다 티 남 ㅋㅋ
       칭 화력 지원 완료
       까 그날 정신 못 차림 ㅋㅋ
-      칭 역사의 한 장면 출석
+      칭 그날 기록 역사에 남김
     `),
     T(4, `
-      칭 현장 인증 ㄷㄷ 역사의 1열
       칭 놓칠 리가 없지 찐이다
-      까 딱 그 시간에 보고 있었네 ㅋㅋ
-      칭 역사의 현장 출석
+      칭 당일 출석 인증 ㄷㄷ
       까 그날 기록 박제됨 못 숨김
+      칭 그날 안에 챙김 성실 인정
+      까 그날도 리센느 ㅋㅋ 역시나
+    `),
+    T(5, `
+      칭 현장 인증 ㄷㄷ 역사의 1열
+      까 딱 그 시간에 보고 있었네 ㅋㅋ
+      칭 뜨자마자 출석 찐이다
+      까 알림 오자마자 달려옴 ㅋㅋ
+      칭 실시간급 출석 ㄷㄷ
     `),
   ],
 };

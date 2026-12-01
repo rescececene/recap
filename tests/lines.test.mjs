@@ -264,7 +264,7 @@ test('lineFor works on real computeStats output', () => {
   assert.ok(lineFor('era', stats, seed).length > 0);
   assert.equal(stats.thatDay.length, 2);
   const [mvDay, bday] = stats.thatDay.map((x) => thatDayLine(x, seed));
-  assert.match(mvDay.note, /^바로 봄 18:\d\d$/);
+  assert.match(mvDay.note, /^그날 봄 18:\d\d$/); // Stats has no lagMin yet → never '바로'
   assert.equal(bday.note, '그날 나: 0개');
 });
 
@@ -385,9 +385,13 @@ test('thatDay: short note + kicker (<= 20 each), the right group for the day, de
   assert.equal(groupOf(day({ count: 4, kind: 'birthday' })), 2);
   assert.equal(groupOf(day({ count: 14, kind: 'comeback' })), 3);
   assert.equal(groupOf(day({ count: 14, kind: 'win', sawVideo: true, sawAt: '22:04' })), 4);
+  assert.equal(groupOf(day({ count: 14, kind: 'win', sawVideo: true, sawAt: '22:04', lagMin: 30 })), 5);
+  assert.equal(groupOf(day({ count: 14, kind: 'win', sawVideo: true, sawAt: '22:04', lagMin: 90 })), 4);
   assert.equal(thatDayLine(day({ count: 14 }), 1).note, '그날 나: 14개');
   assert.equal(thatDayLine(day({ count: 0 }), 1).note, '그날 나: 0개');
-  assert.equal(thatDayLine(day({ count: 3, sawVideo: true, sawAt: '09:05' }), 1).note, '바로 봄 9:05');
+  assert.equal(thatDayLine(day({ count: 3, sawVideo: true, sawAt: '09:05' }), 1).note, '그날 봄 9:05');
+  assert.equal(thatDayLine(day({ count: 3, sawVideo: true, sawAt: '09:05', lagMin: 30 }), 1).note, '바로 봄 9:05');
+  assert.equal(thatDayLine(day({ count: 3, sawVideo: true, sawAt: '09:05', lagMin: 61 }), 1).note, '그날 봄 9:05');
   for (const t of LINES.thatDay) for (const l of t.lines) assert.ok(len(fill(l, { n: '1,234', at: '23:59' })) <= 20, l);
   for (let seed = 0; seed < 50; seed++) {
     for (const item of [day({ count: 0 }), day({ count: 1234, kind: 'birthday' }), day({ count: 99, sawVideo: true, sawAt: '23:59' })]) {
@@ -410,4 +414,18 @@ test('stock words stay rare enough that one image does not read templated', () =
   assert.ok(count(/리마인$/) <= 6, `…리마인 ${count(/리마인$/)}`);
   assert.ok(count(/^리센느 \{n\}번/) <= 4, `리센느 {n}번 openers ${count(/^리센느 \{n\}번/)}`);
   assert.ok(!lines.some((l) => l.includes('요정')), 'no 요정 anywhere');
+});
+
+test('thatDay never claims speed without proof (Ruling Q): 바로 only with lagMin <= 60', () => {
+  const SPEED = /바로|딱 그 시간|뜨자마자|오자마자|실시간|1열|칼같|광속/;
+  const base = { date: '2026-11-03', title: 'With', kind: 'comeback', count: 9, sawVideo: true, sawAt: '22:04' };
+  for (let seed = 0; seed < 80; seed++) {
+    for (const item of [base, { ...base, lagMin: 61 }, { ...base, lagMin: null }, { ...base, sawVideo: false, sawAt: null }, { ...base, count: 0, sawVideo: false, sawAt: null }]) {
+      const a = thatDayLine(item, seed);
+      assert.ok(!SPEED.test(a.note) && !SPEED.test(a.kicker), `${JSON.stringify(item)} → ${a.note} / ${a.kicker}`);
+    }
+    assert.equal(thatDayLine({ ...base, lagMin: 30 }, seed).note, '바로 봄 22:04');
+  }
+  // speed words live only in the lagMin <= 60 group
+  LINES.thatDay.forEach((t, i) => { if (i !== 5) for (const l of t.lines) assert.ok(!SPEED.test(l), l); });
 });
