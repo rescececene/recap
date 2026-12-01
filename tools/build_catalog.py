@@ -454,8 +454,8 @@ def main():
                     bbytes += sz
                 else:
                     sbytes += sz
-        if os.path.exists(cpath):
-            os.remove(cpath)  # auto-generated candidates from the previous run are stale
+        # data/comebacks.json is kept: once the user has confirmed the list it must survive every offline rebuild
+        # (the old code deleted it here, so the next step silently replaced it with auto-generated candidates).
     else:
         api = Api()
         print("안원잘부 채널 확인")

@@ -225,6 +225,35 @@ class TTopics(unittest.TestCase):
             self.assertEqual(out["topicIds"], ["UCold", "UCnew"])
             self.assertEqual(out["chans"], [bc.OFFICIAL, "UCfan"])
 
+    def test_offline_main_keeps_an_existing_comebacks_json(self):
+        """Final review T2: the user-confirmed data/comebacks.json must survive --offline (it used to be deleted)."""
+        import contextlib, io, json
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "thumbs"))
+            old = {"v": 1, "built": "2026-01-01T00:00:00+09:00", "channelId": bc.OFFICIAL, "topicIds": [],
+                   "chans": [bc.OFFICIAL, "UCfan"], "videos": [], "comebacks": [],
+                   "sprite": {"w": 128, "h": 72, "cols": 20, "per": 400, "files": []}}
+            confirmed = [{"id": "CONFIRMED01", "t": 1700000000000, "confirmed": True}]
+            cpath = os.path.join(d, "comebacks.json")
+            for name, body in (("catalog.json", old), ("comebacks.json", confirmed),
+                               ("events.json", [{"date": "2024-01-01", "kind": "channel", "title": "x", "id": "", "confirmed": True}])):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    json.dump(body, f)
+            before = open(cpath, "rb").read()
+            saved = (bc.DATA, bc.newest_tracker_db, sys.argv)
+            try:
+                bc.DATA, bc.newest_tracker_db = d, (lambda: None)
+                sys.argv = ["build_catalog.py", "--offline"]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    bc.main()
+            finally:
+                bc.DATA, bc.newest_tracker_db, sys.argv = saved
+            self.assertTrue(os.path.exists(cpath), "comebacks.json was deleted")
+            self.assertEqual(open(cpath, "rb").read(), before, "comebacks.json was rewritten")
+            with open(os.path.join(d, "catalog.json"), encoding="utf-8") as f:
+                out = json.load(f)
+            self.assertEqual(len(out["comebacks"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
