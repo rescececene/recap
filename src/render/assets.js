@@ -104,6 +104,8 @@ export function createAssets({ catalog, story = [], places = null, blobs = null,
     },
     /** How many images are decoded right now (tests and the page's memory check). */
     decodedCount: () => [...decoded.values()].filter((e) => e.d).length,
+    /** The downloaded sprite sheets (Blobs), so the page's 도장깨기 list can show them without a second download. */
+    spriteBlobs: lazy ? blobs.sprites ?? [] : [],
   };
 }
 
@@ -148,13 +150,15 @@ const getBlob = async (url) => {
  * Download everything (the same files for everyone) and return Assets. base = the site root URL ('./' on the page).
  * data/maps/places.json switches the map from plain paper to the real panels just by being there.
  * onProgress?(done, total) for the page's progress bar.
+ * catalog / story: the page already fetched them; pass them in so they are not downloaded twice.
+ * version: appended as ?v= to every URL, so a release (tools/release.py) busts every cached file at once.
  */
-export async function loadAssets(base = './', { onProgress } = {}) {
+export async function loadAssets(base = './', { onProgress, catalog: haveCatalog = null, story: haveStory = null, version = '' } = {}) {
   const root = new URL(base, typeof location !== 'undefined' ? location.href : 'http://localhost/');
-  const u = (p) => new URL(p, root).href;
+  const u = (p) => { const h = new URL(p, root).href; return version ? `${h}?v=${version}` : h; };
   const [catalog, story, placesJson] = await Promise.all([
-    getJson(u('data/catalog.json')),
-    getJson(u('data/story.json')).catch(() => []),
+    haveCatalog ?? getJson(u('data/catalog.json')),
+    haveStory ?? getJson(u('data/story.json')).catch(() => []),
     getJson(u('data/maps/places.json')).catch(() => null),
   ]);
   const placeList = Array.isArray(placesJson) && placesJson.length ? placesJson : null;

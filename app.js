@@ -18,6 +18,7 @@ const S = {
   catJson: null, cat: null, events: [], eras: [], story: [], assets: null,
   stats: { all: null, y2026: null }, period: '2026', example: false,
   cache: new Map(), url: null, urls: [], parts: [], bytes: null, renderId: 0, todoShown: 0, todoStats: null, todoKey: null, maxFrac: 0, busy: false, shown: { period: '2026' },
+  pickId: 0, abort: null, orphan: null, orphanDone: null, loaded: false, waiting: false, pre: 0, spriteUrls: [],
 };
 window.__recap = { lastStats: null, lastBytes: null, ready: null };
 
@@ -30,7 +31,7 @@ document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click'
 $('go-guide').onclick = () => show('guide');
 $('go-file').onclick = () => show('file');
 $('go-file0').onclick = () => show('file');
-$('cancel').onclick = () => { if (S.worker) { S.worker.terminate(); S.worker = null; } S.renderId++; rearm(); show('file'); };
+$('cancel').onclick = () => { cancelRun(); rearm(); show('file'); };
 $('expand').onclick = () => $('imgbox').classList.add('open');
 $('again').onclick = () => { resetResult(); rearm(); show('file'); };
 
@@ -74,7 +75,14 @@ window.__recap.ready = (async () => {
     getJson('data/catalog.json'), getJson('data/events.json'), getJson('data/eras.json'), getJson('data/story.json'),
   ]);
   S.catJson = cat; S.cat = loadCatalog(cat); S.events = events; S.eras = eras; S.story = story;
-  S.assets = await loadAssets('./');
+  // The catalog and story are handed over, not downloaded again; every file loadAssets fetches carries ?v=VERSION too.
+  S.assets = await loadAssets('./', {
+    catalog: cat, story, version: VERSION,
+    onProgress: (done, total) => { S.pre = total ? done / total : 0; if (S.waiting) waitUi(); },
+  });
+  // The 도장깨기 thumbnails come from the sprite sheets already downloaded for the drawing (no second download, no decode until shown).
+  S.spriteUrls = (S.assets.spriteBlobs ?? []).map((b) => (b ? URL.createObjectURL(b) : null));
+  S.loaded = true;
   rearm(); // load the reader code now, so going offline later (or a bad signal) cannot break reading
 })();
 // Screen backgrounds and fonts: fetch them all now (same files for every visitor) so nothing is requested after a file is picked.
@@ -83,11 +91,6 @@ window.__recap.bgReady = window.__recap.ready.then(() => Promise.all([
   ...['hero', 'geoje', 'osaka', 'seoul'].map((n) => {
     const im = new Image(); S.pics.push(im);
     im.src = `img/bg_${n}.webp?v=${VERSION}`;
-    return im.decode().catch(() => {});
-  }),
-  ...(S.cat?.sprite?.files ?? []).map((f) => { // 도장깨기 thumbnail sheets
-    const im = new Image(); S.pics.push(im);
-    im.src = `data/${f}?v=${VERSION}`;
     return im.decode().catch(() => {});
   }),
   ...[...document.fonts].map((f) => f.load().catch(() => {})),
@@ -103,7 +106,7 @@ function spareWorker() {
     S.spare = w;
   } catch { S.spare = null; }
 }
-const rearm = () => { if (!S.spare) spareWorker(); };
+const rearm = () => { if (!S.spare && !S.orphan) spareWorker(); };
 // A worker that finished (or reported an error) is idle and stateless: keep it as the spare, so no download is needed for the next file.
 function recycle(w) {
   if (S.spare) { w.terminate(); return; }
@@ -111,7 +114,28 @@ function recycle(w) {
   if (S.worker === w) S.worker = null;
   w.onmessage = null; S.spare = w; window.__recap.workerReady = true;
 }
-function takeWorker() {
+// 그만두기: the worker is not killed (a replacement would have to be downloaded again, which fails offline once the HTTP cache has expired).
+// It is told to stop, its late messages are dropped, and as soon as it is idle again it becomes the spare.
+function orphanWorker(w) {
+  S.orphan = w;
+  S.orphanDone = new Promise((resolve) => {
+    w.onmessage = (e) => {
+      const t = e.data?.type;
+      if (t !== 'done' && t !== 'error' && t !== 'cancelled') return; // progress of the cancelled run: ignored
+      S.orphan = null; recycle(w); resolve();
+    };
+    w.onerror = () => { S.orphan = null; w.terminate(); resolve(); };
+  });
+  w.postMessage({ type: 'cancel' });
+}
+function cancelRun() {
+  S.pickId++; S.renderId++; S.waiting = false;
+  if (S.abort) { S.abort.abort(); S.abort = null; }
+  const w = S.worker;
+  if (w) { S.worker = null; orphanWorker(w); }
+}
+async function takeWorker() {
+  if (!S.spare && S.orphan) await Promise.race([S.orphanDone, new Promise((r) => setTimeout(r, 8000))]); // a cancelled run is still winding down
   const w = S.spare;
   S.spare = null;
   window.__recap.workerReady = false;
@@ -124,21 +148,45 @@ $('file-in').addEventListener('change', async (ev) => {
   ev.target.value = '';
   if (!files.length) return;
   $('file-err').hidden = true;
-  try { await window.__recap.ready; } catch { fileErr('DATA'); return; }
-  start(files);
+  if (S.worker) cancelRun(); // a run is still going: this pick replaces it (never two reads of the same file at once)
+  const my = ++S.pickId;
+  beginWork();
+  try { await window.__recap.ready; } catch { if (my === S.pickId) { S.waiting = false; show('file'); fileErr('DATA'); } return; }
+  S.waiting = false;
+  if (my !== S.pickId) return; // cancelled or replaced while the page data was still coming
+  start(files, my);
 });
+
+// The work screen at once. While the ~13 MB of shared page data is still arriving (same files for every visitor) it says so, with real progress.
+function beginWork() {
+  show('work'); t0 = Date.now(); S.maxFrac = 0;
+  if (S.loaded) { progress(0); return; }
+  S.waiting = true;
+  waitUi();
+}
+function waitUi() {
+  const pct = Math.min(99, Math.round(S.pre * 100));
+  $('work-pct').textContent = pct;
+  $('bar-i').style.width = `${pct}%`;
+  $('route').setAttribute('aria-valuenow', pct);
+  $('work-step').textContent = '지도 자료 받는 중';
+  $('work-n').textContent = '준비';
+  $('work-eta').textContent = '다 받으면 파일을 읽기 시작해요';
+  document.querySelectorAll('#s-work .ln u').forEach((u) => { u.className = ''; });
+  document.querySelectorAll('#s-work .lb span').forEach((u) => { u.className = ''; });
+}
 
 const fmtEta = (s) => (s < 5 ? '곧 끝나요' : s < 60 ? `남은 시간 약 ${Math.round(s / 5) * 5}초` : `남은 시간 약 ${Math.ceil(s / 60)}분`);
 let t0 = 0;
 const STEPS = ['기록 읽는 중', '영상 찾는 중', '길 그리는 중', '마무리하는 중'];
-function progress(frac, step) {
+function progress(frac, note) { // note: replaces the step name, for a pass that really is something else (the size retry)
   frac = S.maxFrac = Math.max(S.maxFrac, frac);
   const pct = Math.min(100, Math.round(frac * 100));
   const k = frac < 0.3 ? 0 : frac < 0.5 ? 1 : frac < 0.9 ? 2 : 3;
   $('work-pct').textContent = pct;
   $('bar-i').style.width = `${pct}%`;
   $('route').setAttribute('aria-valuenow', pct);
-  $('work-step').textContent = STEPS[k];
+  $('work-step').textContent = note ?? STEPS[k];
   $('work-n').textContent = `${k + 1} / 4`;
   document.querySelectorAll('#s-work .ln u').forEach((u, n) => { u.className = n < k ? 'd' : n === k ? 'c' : ''; });
   document.querySelectorAll('#s-work .lb span').forEach((u, n) => { u.className = n < k ? 'on' : n === k ? 'cur' : ''; });
@@ -146,9 +194,10 @@ function progress(frac, step) {
   $('work-eta').textContent = frac > 0.04 && el > 1.5 ? fmtEta(el / frac - el) : '남은 시간 계산 중';
 }
 
-function start(files) {
-  show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0, '파일을 읽고 있어요');
-  const w = takeWorker();
+async function start(files, my) {
+  progress(0);
+  const w = await takeWorker();
+  if (my !== S.pickId) { recycle(w); return; } // cancelled while a worker was being handed over
   S.worker = w;
   w.onmessage = async (e) => {
     const m = e.data;
@@ -159,11 +208,11 @@ function start(files) {
       S.example = false; S.cache.clear(); S.stats = { all: m.all, y2026: m.y2026 };
       S.period = '2026'; S.todoKey = null;
       syncToggle();
-      progress(0.5, '그림을 그리고 있어요');
+      progress(0.5);
       try { await render(true); } catch { resetResult(); show('file'); fileErr('OTHER'); }
     }
   };
-  w.onerror = () => { w.terminate(); rearm(); show('file'); fileErr('OTHER'); };
+  w.onerror = () => { if (S.worker === w) S.worker = null; w.terminate(); rearm(); show('file'); fileErr('OTHER'); };
   w.postMessage({ type: 'read', files, today: Date.now(), catalog: S.catJson, events: S.events, eras: S.eras, story: S.story });
 }
 
@@ -181,6 +230,9 @@ function setBusy(on) {
 // Re-render: on failure the previous image stays and a short message shows.
 async function render(initial) {
   const id = ++S.renderId;
+  if (S.abort) S.abort.abort(); // a drawing that is still running stops at its next strip
+  const ac = new AbortController();
+  S.abort = ac;
   const st = curStats();
   const key = `${S.example ? 'ex' : 'me'}|${S.period}`;
   $('res-err').hidden = true;
@@ -190,12 +242,14 @@ async function render(initial) {
       if (!initial) { setBusy(true); $('busy-t').textContent = '그리는 중'; }
       const sections = buildSections(st, S.assets, { seed: seedOf(st), hideOthers: false });
       res = await composeImages(sections, {
+        signal: ac.signal,
         onProgress: ({ done, total, attempt }) => {
           const f = done / total;
-          if (initial) progress(0.5 + 0.5 * f, attempt ? '크기를 맞춰 다시 그리고 있어요' : '그림을 그리고 있어요');
-          else $('busy-t').textContent = `그리는 중 ${Math.round(f * 100)}%`;
+          if (initial) progress(0.5 + 0.5 * f, attempt ? '크기를 맞춰 다시 그리는 중' : undefined);
+          else $('busy-t').textContent = attempt ? '크기를 맞춰 다시 그리는 중' : `그리는 중 ${Math.round(f * 100)}%`;
         },
       });
+      if (id !== S.renderId) return; // cancelled or replaced meanwhile: a stale drawing is never cached
       S.cache.set(key, res);
     }
     if (id !== S.renderId) return;
@@ -209,9 +263,10 @@ async function render(initial) {
     const more = $('more');
     more.replaceChildren(...S.urls.slice(1).map((u, i) => { const im = new Image(); im.alt = `결산 그림 ${i + 2}`; im.src = u; return im; }));
     $('expand').querySelector('span').textContent = `긴 그림 ${parts.length}장`;
+    // The folded preview is covered by the unfold button, so a long press only reaches the picture once it is unfolded.
     $('hint').textContent = parts.length > 1
-      ? `저장이 안 되면 그림을 하나씩 길게 눌러 저장하세요. 갤에 글 쓸 때 ${parts.length}장을 1번부터 순서대로 올리면 돼요. 디시는 세로 1만 6천 픽셀이 넘는 그림을 줄여 버려서 나눠 두었어요.`
-      : '저장이 안 되면 그림을 길게 눌러 저장하세요. 갤에 글 쓸 때 이 그림 한 장만 올리면 돼요.';
+      ? `저장이 안 되면 '눌러서 끝까지 보기'로 펼친 뒤 그림을 하나씩 길게 눌러 저장하세요. 갤에 글 쓸 때 ${parts.length}장을 1번부터 순서대로 올리면 돼요. 디시는 세로 1만 6천 픽셀이 넘는 그림을 줄여 버려서 나눠 두었어요.`
+      : "저장이 안 되면 '눌러서 끝까지 보기'로 펼친 뒤 그림을 길게 눌러 저장하세요. 갤에 글 쓸 때 이 그림 한 장만 올리면 돼요.";
     $('over').hidden = !res.overLimit;
     setBusy(false);
     S.shown = { period: S.period };
@@ -221,16 +276,17 @@ async function render(initial) {
     $('imgbox').classList.remove('open');
     const tk = `${S.example}|${S.period}`;
     if (S.todoKey !== tk) { S.todoKey = tk; renderTodo(st); }
-    const canShare = !!(navigator.canShare && navigator.canShare({ files: files() }));
-    $('share').hidden = !canShare;
+    $('share').hidden = !canShareFiles();
     if ($('s-result').hidden) show('result', true), window.scrollTo(0, 0);
   } catch (err) {
+    if (err?.name === 'AbortError' || id !== S.renderId) return; // cancelled: not an error, and not this drawing's screen any more
     setBusy(false);
     if (initial) throw err;
-    if (id !== S.renderId) return;
     S.period = S.shown.period;
     syncToggle();
     const e = $('res-err'); e.textContent = '그림을 못 그렸어요. 다시 눌러 주세요.'; e.hidden = false;
+  } finally {
+    if (S.abort === ac) S.abort = null;
   }
 }
 
@@ -241,6 +297,7 @@ function lead(st) {
 
 function resetResult() {
   S.renderId++;
+  if (S.abort) { S.abort.abort(); S.abort = null; }
   for (const u of S.urls) URL.revokeObjectURL(u);
   S.urls = []; S.parts = []; S.url = null; S.bytes = null; S.cache.clear(); S.todoKey = null; setBusy(false);
   $('out').removeAttribute('src'); $('more').replaceChildren();
@@ -260,8 +317,19 @@ const fname = (i, n, ext) => {
   return `리센느결산_${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}${n > 1 ? `_${i + 1}` : ''}.${ext}`;
 };
 const files = () => S.parts.map((p, i) => new File([p.bytes], fname(i, S.parts.length, p.ext), { type: p.mime }));
+const SHARE_TITLE = "'26년 너튜브 결산(리센느편)";
+const canShareFiles = () => { try { return !!(navigator.canShare && S.parts.length && navigator.canShare({ files: files() })); } catch { return false; } };
+const touchDevice = () => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };
+// [그림 저장]: on a phone that can share files the share sheet opens with every part (on an iPhone it offers 이미지 저장 to the Photos app,
+// while <a download> would only put the files in Files). Everywhere else, or when sharing fails, every part is downloaded.
 async function save() {
   if (!S.urls.length) return;
+  if (touchDevice() && canShareFiles()) {
+    try { await navigator.share({ files: files(), title: SHARE_TITLE }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  await download();
+}
+async function download() {
   for (let i = 0; i < S.urls.length; i++) {
     const a = document.createElement('a');
     a.href = S.urls[i]; a.download = fname(i, S.urls.length, S.parts[i].ext); document.body.append(a); a.click(); a.remove();
@@ -271,7 +339,7 @@ async function save() {
 $('save').onclick = save;
 $('share').onclick = async () => {
   if (!S.parts.length) return;
-  try { await navigator.share({ files: files(), title: "'26년 너튜브 결산(리센느편)" }); } catch (e) { if (e?.name !== 'AbortError') save(); }
+  try { await navigator.share({ files: files(), title: SHARE_TITLE }); } catch (e) { if (e?.name !== 'AbortError') download(); }
 };
 
 // ---- 도장깨기
@@ -299,7 +367,7 @@ function moreTodo() {
     if (sp && v && Number.isInteger(v.slot)) {
       const idx = v.slot % sp.per, f = Math.floor(v.slot / sp.per);
       const tw = sp.w * SP, thh = sp.h * SP;
-      th.style.backgroundImage = `url(data/${sp.files[f]}?v=${VERSION})`;
+      th.style.backgroundImage = `url(${S.spriteUrls[f] ?? `data/${sp.files[f]}?v=${VERSION}`})`; // the sheet already downloaded for the drawing
       th.style.backgroundSize = `${sp.cols * tw}px auto`;
       th.style.backgroundPosition = `-${(idx % sp.cols) * tw}px -${Math.floor(idx / sp.cols) * thh}px`;
     }
@@ -316,16 +384,21 @@ $('todo-more').onclick = moreTodo;
 
 // ---- example
 $('go-example').onclick = async () => {
+  if (S.worker) cancelRun();
+  const my = ++S.pickId;
+  beginWork(); // at once, with the download progress while the shared page data is still coming
   let ex;
   try {
     await window.__recap.ready;
     ex = await getJson('data/example.json');
-  } catch { resetResult(); show('file'); fileErr('DATA'); return; }
+  } catch { if (my === S.pickId) { S.waiting = false; resetResult(); show('file'); fileErr('DATA'); } return; }
+  S.waiting = false;
+  if (my !== S.pickId) return;
   try {
     S.example = true; S.cache.clear();
     S.stats = { all: { ...ex, period: 'all' }, y2026: { ...ex, period: '2026' } };
     S.period = '2026'; S.todoKey = null; syncToggle();
-    show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0.5, '예시를 그리고 있어요');
+    t0 = Date.now(); S.maxFrac = 0; progress(0.5);
     await render(true);
   } catch { resetResult(); show('file'); fileErr('OTHER'); } // drawing failed: not a data-loading problem
 };

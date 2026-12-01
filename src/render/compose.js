@@ -8,6 +8,8 @@ const defaultMakeCanvas = (w, h) => {
   return { ctx: canvas.getContext('2d', { willReadFrequently: true }) };
 };
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/** Thrown by composeImages when its AbortSignal fires: checked between strips, so a cancelled drawing stops within one strip. */
+const abortError = () => Object.assign(new Error('drawing cancelled'), { name: 'AbortError' });
 
 /** Best quality first: the image keeps the highest quality that still fits the size limit (user: "20MB까지 최대한 고화질"). */
 export const QUALITIES = [100, 98, 96, 94, 92, 88, 85, 78, 70, 62, 55];
@@ -126,11 +128,13 @@ export function planParts(heights, maxPart = MAX_PART) {
 /**
  * Like composeJpeg, but returns `{ parts: [{ bytes, height, format, mime, ext, quality, bits, overLimit }],
  * width, height, overLimit }`: one file per part (see MAX_PART), each the best step of `ladder` under maxBytes.
+ * opts.signal (AbortSignal): when it fires, the drawing stops before the next strip and the promise rejects with an AbortError
+ * (decoded images are released on the way out). Nothing is returned for an aborted run, so nothing stale can be cached.
  */
 export async function composeImages(sections, opts = {}) {
   const {
     width = 1000, maxBytes = 20447232, ladder = LADDER, maxPart = MAX_PART,
-    stripHeight = 1024, onProgress, makeCanvas = defaultMakeCanvas,
+    stripHeight = 1024, onProgress, makeCanvas = defaultMakeCanvas, signal = null,
   } = opts;
   const sh = Math.max(8, stripHeight - (stripHeight % 8));
   let total = 0;
@@ -151,6 +155,7 @@ export async function composeImages(sections, opts = {}) {
         const enc = step.format === 'png' ? new PngStreamEncoder(width, ph, step.bits) : new JpegStreamEncoder(width, ph, step.quality);
         let gaveUp = false;
         for (let top = y0; top < y1; top += sh) {
+          if (signal?.aborted) throw abortError();
           const rows = Math.min(sh, y1 - top);
           const hit = [];
           for (let i = 0; i < sections.length; i++) {
@@ -161,6 +166,7 @@ export async function composeImages(sections, opts = {}) {
               if (sections[i].prepare) await sections[i].prepare();
             }
           }
+          if (signal?.aborted) throw abortError();
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, width, sh);
           for (const i of hit) {
@@ -175,6 +181,7 @@ export async function composeImages(sections, opts = {}) {
           }
           if (onProgress) onProgress({ part: pi, parts: ranges.length, format: step.format, attempt: li, done: top + rows, total });
           await tick();
+          if (signal?.aborted) throw abortError();
           const done = top + rows - y0;
           if (!last && done < ph && done >= ph * PROBE_SHARE && (enc.size / done) * ph > maxBytes * PROBE_MARGIN) {
             gaveUp = true;

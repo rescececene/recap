@@ -43,6 +43,8 @@ class Static(http.server.SimpleHTTPRequestHandler):
 
 
 class Quiet(http.server.ThreadingHTTPServer):
+    request_queue_size = 256  # the page opens hundreds of files at once; the default backlog of 5 refuses connections (ERR_CONNECTION_REFUSED)
+
     def handle_error(self, request, client_address):
         pass  # browsers abort image/worker downloads; not interesting
 
@@ -397,6 +399,84 @@ def c12_inapp(br, base, fx, eng):
         n.close()
 
 
+def c15_pick_early(br, base, fx, eng):
+    """Picking a file while the shared page data is still downloading: the work screen shows at once (with the download step),
+    a second pick replaces the first, and only one reader worker is ever started."""
+    c = Ctx(br, base)
+    try:
+        held, hits = [], []
+        c.pg.route('**/data/maps/places.json*', lambda r: held.append(r))
+        c.pg.route('**/src/worker.js*', lambda r: (hits.append(1), r.continue_()))
+        pg = c.pg
+        pg.goto(base)
+        pg.wait_for_selector('#s-home')
+        pg.wait_for_timeout(800)
+        assert held, 'places.json request was not held (the page data cannot be pending)'
+        pg.set_input_files('#file-in', fx['ok'])
+        pg.wait_for_selector('#s-work:not([hidden])', timeout=5000)
+        step = pg.inner_text('#work-step')
+        assert '지도 자료' in step, f'work step while the data is pending: {step!r}'
+        assert not pg.is_visible('#s-result') and not pg.is_visible('#file-err')
+        pg.set_input_files('#file-in', fx['ok'])  # a second pick while waiting
+        pg.wait_for_timeout(300)
+        for r in held:
+            r.continue_()
+        pg.wait_for_selector('#s-result:not([hidden])', timeout=90000)
+        pg.wait_for_function('document.getElementById("out").complete && document.getElementById("out").naturalWidth > 0 && document.getElementById("busy").hidden', timeout=60000)
+        assert len(hits) == 1, f'reader worker requested {len(hits)} times (a second run started?)'
+        assert not c.errors, c.errors
+    finally:
+        c.close()
+
+
+def c16_cancel_keeps_worker(br, base, fx, eng):
+    """그만두기 keeps the loaded reader worker: going offline right after, the next file still works and worker.js was fetched once."""
+    c = Ctx(br, base)
+    try:
+        hits = []
+        c.pg.route('**/src/worker.js*', lambda r: (hits.append(1), r.continue_()))
+        pg = c.open()
+        pg.wait_for_function('window.__recap.workerReady === true', timeout=30000)
+        pg.set_input_files('#file-in', fx['big'])
+        pg.wait_for_selector('#s-work:not([hidden])', timeout=30000)
+        pg.wait_for_function('document.getElementById("work-pct").textContent !== "0"', timeout=30000)
+        pg.click('#cancel')
+        pg.wait_for_selector('#s-file:not([hidden])', timeout=5000)
+        pg.wait_for_function('window.__recap.workerReady === true', timeout=30000)
+        c.ctx.set_offline(True)
+        c.result(fx['ok'])
+        assert len(hits) == 1, f'reader worker requested {len(hits)} times (cancel threw the loaded worker away)'
+    finally:
+        c.close()
+
+
+SHARE_MOCK = """
+navigator.canShare = (d) => !!(d && d.files && d.files.length);
+navigator.share = async (d) => { window.__shared = d.files.map((f) => [f.name, f.type, f.size]); };
+"""
+
+
+def c17_phone_save_shares(br, base, fx, eng):
+    """On a touch phone that can share files, [그림 저장] opens the share sheet with every part (iPhone: 이미지 저장 -> Photos), no download."""
+    c = Ctx(br, base, is_mobile=True, has_touch=True, accept_downloads=True)
+    try:
+        c.pg.add_init_script(SHARE_MOCK)
+        c.open(); pg = c.result(fx['ok'])
+        n = len(pg.evaluate('window.__recap.lastParts'))
+        downloads = []
+        pg.on('download', lambda d: downloads.append(d))
+        pg.click('#save')
+        pg.wait_for_function('window.__shared', timeout=10000)
+        got = pg.evaluate('window.__shared')
+        assert len(got) == n and n >= 1, f'shared {len(got)} files, parts {n}'
+        assert all(re.match(r'^리센느결산_\d{4}(_\d+)?\.(png|jpg)$', f[0]) for f in got), got
+        pg.wait_for_timeout(1200)
+        assert not downloads, 'a download started although the share sheet took the save'
+        assert not pg.is_hidden('#share'), 'the share button disappeared'
+    finally:
+        c.close()
+
+
 class Skip(Exception):
     pass
 
@@ -417,6 +497,9 @@ CHECKS = [
     (12, 'in-app browser banner (KakaoTalk UA)', c12_inapp, False),
     (13, 'probe: context listener sees worker fetches', c13_worker_requests_visible, False),
     (14, 'wrong file -> offline -> right file works', c14_retry_offline, False),
+    (15, 'pick before the page data is ready: work screen at once, one run', c15_pick_early, True),
+    (16, 'cancel keeps the reader worker (offline next file works)', c16_cancel_keeps_worker, True),
+    (17, 'phone with share files: [그림 저장] opens the share sheet', c17_phone_save_shares, True),
 ]
 
 
