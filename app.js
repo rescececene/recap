@@ -1,10 +1,10 @@
 // Page controller: screens, worker, drawing, save/share, 도장깨기.
-import { loadCatalog } from './src/catalog.js?v=20261201b';
-import { composeJpeg } from './src/render/compose.js?v=20261201b';
-import { loadAssets } from './src/render/assets.js?v=20261201b';
-import { buildSections } from './src/render/sections.js?v=20261201b';
+import { loadCatalog } from './src/catalog.js?v=20261201c';
+import { composeJpeg } from './src/render/compose.js?v=20261201c';
+import { loadAssets } from './src/render/assets.js?v=20261201c';
+import { buildSections } from './src/render/sections.js?v=20261201c';
 
-const VERSION = '20261201b';
+const VERSION = '20261201c';
 const $ = (id) => document.getElementById(id);
 const ERR = {
   NOT_TAKEOUT: '유튜브 기록 파일이 아니에요. 테이크아웃에서 받은 zip을 그대로 넣어 주세요.',
@@ -16,8 +16,8 @@ const ERR = {
 
 const S = {
   catJson: null, cat: null, events: [], eras: [], story: [], assets: null,
-  stats: { all: null, y2026: null }, period: '2026', hide: false, example: false,
-  cache: new Map(), url: null, bytes: null, renderId: 0, todoShown: 0, todoStats: null, todoKey: null, maxFrac: 0, busy: false, shown: { period: '2026', hide: false },
+  stats: { all: null, y2026: null }, period: '2026', example: false,
+  cache: new Map(), url: null, bytes: null, renderId: 0, todoShown: 0, todoStats: null, todoKey: null, maxFrac: 0, busy: false, shown: { period: '2026' },
 };
 window.__recap = { lastStats: null, lastBytes: null, ready: null };
 
@@ -109,7 +109,7 @@ function progress(frac, step) {
 
 function start(files) {
   show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0, '파일을 읽고 있어요');
-  const w = new Worker('./src/worker.js?v=20261201b', { type: 'module' });
+  const w = new Worker('./src/worker.js?v=20261201c', { type: 'module' });
   S.worker = w;
   w.onmessage = async (e) => {
     const m = e.data;
@@ -118,7 +118,7 @@ function start(files) {
     else if (m.type === 'done') {
       w.terminate();
       S.example = false; S.cache.clear(); S.stats = { all: m.all, y2026: m.y2026 };
-      S.period = '2026'; S.hide = false; S.todoKey = null; $('hide-others').checked = false;
+      S.period = '2026'; S.todoKey = null;
       syncToggle();
       progress(0.5, '그림을 그리고 있어요');
       try { await render(true); } catch { resetResult(); show('file'); fileErr('OTHER'); }
@@ -135,22 +135,21 @@ function curStats() { return S.period === '2026' ? S.stats.y2026 : S.stats.all; 
 function setBusy(on) {
   S.busy = on;
   document.querySelectorAll('.toggle button').forEach((b) => { b.disabled = on; });
-  $('hide-others').disabled = on;
   $('busy').hidden = !on;
 }
 
-// Draws the current period/hide choice. initial: throws on failure (caller shows the file screen).
+// Draws the current period. initial: throws on failure (caller shows the file screen).
 // Re-render: on failure the previous image stays and a short message shows.
 async function render(initial) {
   const id = ++S.renderId;
   const st = curStats();
-  const key = `${S.example ? 'ex' : 'me'}|${S.period}|${S.hide}`;
+  const key = `${S.example ? 'ex' : 'me'}|${S.period}`;
   $('res-err').hidden = true;
   try {
     let res = S.cache.get(key);
     if (!res) {
       if (!initial) { setBusy(true); $('busy-t').textContent = '그리는 중'; }
-      const sections = buildSections(st, S.assets, { seed: seedOf(st), hideOthers: S.hide });
+      const sections = buildSections(st, S.assets, { seed: seedOf(st), hideOthers: false });
       res = await composeJpeg(sections, {
         onProgress: ({ done, total, attempt }) => {
           const f = done / total;
@@ -167,11 +166,11 @@ async function render(initial) {
     $('out').src = S.url;
     $('over').hidden = !res.overLimit;
     setBusy(false);
-    S.shown = { period: S.period, hide: S.hide };
+    S.shown = { period: S.period };
     $('ex-note').hidden = !S.example;
     $('res-lead').textContent = lead(st);
     $('res-wm').innerHTML = S.period === '2026' ? '리센느 <b>·</b> 2026' : '리센느 <b>·</b> 입덕부터';
-    if (!S.shown.keepOpen) $('imgbox').classList.remove('open');
+    $('imgbox').classList.remove('open');
     const tk = `${S.example}|${S.period}`;
     if (S.todoKey !== tk) { S.todoKey = tk; renderTodo(st); }
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([res.bytes], 'a.jpg', { type: 'image/jpeg' })] }));
@@ -181,8 +180,8 @@ async function render(initial) {
     setBusy(false);
     if (initial) throw err;
     if (id !== S.renderId) return;
-    S.period = S.shown.period; S.hide = S.shown.hide;
-    $('hide-others').checked = S.hide; syncToggle();
+    S.period = S.shown.period;
+    syncToggle();
     const e = $('res-err'); e.textContent = '그림을 못 그렸어요. 다시 눌러 주세요.'; e.hidden = false;
   }
 }
@@ -205,7 +204,6 @@ document.querySelectorAll('.toggle button').forEach((b) => b.addEventListener('c
   if (S.busy || S.period === b.dataset.period) return;
   S.period = b.dataset.period; syncToggle(); render(false);
 }));
-$('hide-others').addEventListener('change', (e) => { if (S.busy) return; S.hide = e.target.checked; render(false); });
 
 // ---- save / share
 const fname = () => { const d = new Date(); return `리센느결산_${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.jpg`; };
@@ -267,7 +265,7 @@ $('go-example').onclick = async () => {
     const ex = await getJson('data/example.json');
     S.example = true; S.cache.clear();
     S.stats = { all: { ...ex, period: 'all' }, y2026: { ...ex, period: '2026' } };
-    S.period = '2026'; S.hide = false; S.todoKey = null; $('hide-others').checked = false; syncToggle();
+    S.period = '2026'; S.todoKey = null; syncToggle();
     show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0.5, '예시를 그리고 있어요');
     await render(true);
   } catch { resetResult(); show('file'); fileErr('DATA'); }

@@ -1,4 +1,4 @@
-@font-face{font-family:"NSK";src:url("vendor/fonts/ui/NotoSansKR-subset.woff2?v=20261201b") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"NSK";src:url("vendor/fonts/ui/NotoSansKR-subset.woff2?v=20261201c") format("woff2");font-weight:100 900;font-display:swap}
 :root{--bg:#0b1310;--bg2:#101a16;--line:rgba(236,230,214,.14);--line2:rgba(236,230,214,.26);
   --tx:#efe9da;--tx2:rgba(239,233,218,.72);--tx3:rgba(239,233,218,.55);--v:#e2452b;
   --sans:"NSK",system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
@@ -26,13 +26,13 @@ main{max-width:480px;margin:0 auto;position:relative}
 .bgd::before,.bgd::after,.drop .m{content:"";position:absolute;pointer-events:none}
 .bgd::before{inset:0;z-index:-2;background-size:cover;background-position:center;filter:saturate(.75)}
 .bgd::after{inset:0;z-index:-1}
-[data-bg=hero]::before{background-image:url(img/bg_hero.webp?v=20261201b);bottom:36%}
+[data-bg=hero]::before{background-image:url(img/bg_hero.webp?v=20261201c);bottom:36%}
 [data-bg=hero]::after{background:linear-gradient(180deg,rgba(11,19,16,.72) 0%,rgba(11,19,16,.38) 26%,rgba(11,19,16,.72) 44%,var(--bg) 62%)}
-[data-bg=geoje]::before{background-image:url(img/bg_geoje.webp?v=20261201b);height:320px;bottom:auto}
+[data-bg=geoje]::before{background-image:url(img/bg_geoje.webp?v=20261201c);height:320px;bottom:auto}
 [data-bg=geoje]::after{height:320px;bottom:auto;background:linear-gradient(180deg,rgba(11,19,16,.8),rgba(11,19,16,.7) 40%,var(--bg) 100%)}
-[data-bg=osaka]::before{background-image:url(img/bg_osaka.webp?v=20261201b)}
+[data-bg=osaka]::before{background-image:url(img/bg_osaka.webp?v=20261201c)}
 [data-bg=osaka]::after{background:linear-gradient(180deg,rgba(11,19,16,.6),rgba(11,19,16,.4) 40%,rgba(11,19,16,.92) 78%,var(--bg))}
-.drop .m[data-bg=seoul]{inset:0;background:url(img/bg_seoul.webp?v=20261201b) center/cover;filter:saturate(.6)}
+.drop .m[data-bg=seoul]{inset:0;background:url(img/bg_seoul.webp?v=20261201c) center/cover;filter:saturate(.6)}
 .drop .m::after{content:"";position:absolute;inset:0;background:rgba(11,19,16,.9)}
 
 .eyebrow{font-size:14px;font-weight:700;letter-spacing:.04em;color:var(--v)}

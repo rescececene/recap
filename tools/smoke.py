@@ -27,7 +27,7 @@ with sync_playwright() as p:
     assert st['entryEra']['key'] != 'predebut'
     pg.screenshot(path=OUT + '5_결과.png', full_page=True)
     pg.click('[data-period=all]'); pg.wait_for_function('window.__recap.lastStats.period==="all" && document.getElementById("busy").hidden')
-    pg.check('#hide-others'); pg.wait_for_timeout(800)
+    assert pg.locator('#hide-others').count() == 0
     pg.click('#todo-more'); print('todo rows', pg.locator('#todo-list li').count())
     print('href', pg.get_attribute('#todo-list li a', 'href'))
     pg.screenshot(path=OUT + '5b_결과_전체.png', full_page=True)
