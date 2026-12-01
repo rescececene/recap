@@ -99,6 +99,10 @@ function decodeQuery(s) {
   try { return decodeURIComponent(t); } catch { return t; }
 }
 
+/** A private copy of a short string. Regex captures, slice() and no-op replace() return substrings that share the decoded 1 MiB text
+ * chunk they came from, so a kept title would keep the whole chunk (the entire HTML file, in the end) alive. (' ' + s).slice(1) flattens into a new buffer. */
+const own = (s) => (s ? (` ${s}`).slice(1) : s);
+
 export function toActivity(item, fmt) {
   let links, header, t, adText, titleText = '', lines = [], jsonCh = null;
   if (fmt === 'json') {
@@ -126,7 +130,7 @@ export function toActivity(item, fmt) {
   const sIdx = links.findIndex((l) => SEARCH.test(l.href));
   const wIdx = links.findIndex((l) => /watch/.test(l.href) && WATCH.test(l.href));
   if (sIdx >= 0 && (wIdx < 0 || sIdx < wIdx)) {
-    return { kind: 'search', t, q: decodeQuery(SEARCH.exec(links[sIdx].href)[1]) };
+    return { kind: 'search', t, q: own(decodeQuery(SEARCH.exec(links[sIdx].href)[1])) };
   }
   if (wIdx < 0) {
     // Real ko Takeout: deleted videos still carry a watch link (text = the URL), so 'removed' only
@@ -153,5 +157,5 @@ export function toActivity(item, fmt) {
   }
   // A deleted/private video's link text is just its URL: no real title.
   if (/^https?:\/\//.test(title)) title = '';
-  return { kind: 'watch', t, id, title, ch, chId, music };
+  return { kind: 'watch', t, id: own(id), title: own(title), ch: own(ch), chId: own(chId), music };
 }
