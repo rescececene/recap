@@ -232,6 +232,9 @@ export class JpegStreamEncoder {
     return du[0];
   }
 
+  /** Bytes written so far (header + finished blocks). */
+  get size() { return this.n; }
+
   addStrip(rgba, rows) {
     if (this.finished) throw new Error('finished');
     if (this.sawPartial) throw new Error('only the last strip may have rows % 8 != 0');

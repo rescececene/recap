@@ -2,7 +2,7 @@
 // all big and story thumbnails, all fonts) so nothing requested depends on the visitor's record.
 // Images are kept as compressed Blobs and decoded only while a section that draws them is being drawn
 // (Section.prepare / release, called by composeJpeg), so a phone never holds every panel decoded at once.
-import { DEFAULT_PLACES } from './layout.js?v=20261202d';
+import { DEFAULT_PLACES } from './layout.js?v=20261202e';
 
 export const FONT_FILES = [
   ['Sr', '400', 'vendor/fonts/sr-400.woff2'], ['Sr', '700', 'vendor/fonts/sr-700.woff2'], ['Sr', '800', 'vendor/fonts/sr-800.woff2'],

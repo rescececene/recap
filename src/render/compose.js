@@ -1,5 +1,5 @@
 // Draws sections strip by strip on one reusable canvas and streams pixels into JpegStreamEncoder.
-import { JpegStreamEncoder } from './jpeg.js?v=20261202d';
+import { JpegStreamEncoder } from './jpeg.js?v=20261202e';
 
 const defaultMakeCanvas = (w, h) => {
   const canvas = document.createElement('canvas');
@@ -8,6 +8,12 @@ const defaultMakeCanvas = (w, h) => {
 };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+/** Best quality first: the image keeps the highest quality that still fits the size limit (user: "20MB까지 최대한 고화질"). */
+export const QUALITIES = [100, 98, 96, 94, 92, 88, 85, 78, 70, 62, 55];
+/** Give up a quality early once this share of rows is encoded and the projected size is clearly over the limit. */
+const PROBE_SHARE = 1 / 3;
+const PROBE_MARGIN = 1.2;
+
 /**
  * Sections may carry optional hooks: `prepare()` (async, e.g. decode the images the section draws) runs before
  * the first strip that touches the section, and `release()` right after its last strip, so only the sections
@@ -15,7 +21,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
  */
 export async function composeJpeg(sections, opts = {}) {
   const {
-    width = 1000, maxBytes = 20447232, qualities = [92, 85, 78, 70, 62, 55],
+    width = 1000, maxBytes = 20447232, qualities = QUALITIES,
     stripHeight = 1024, onProgress, makeCanvas = defaultMakeCanvas,
   } = opts;
   const sh = Math.max(8, stripHeight - (stripHeight % 8)); // keep strips MCU-aligned
@@ -29,6 +35,8 @@ export async function composeJpeg(sections, opts = {}) {
     for (let qi = 0; qi < qualities.length; qi++) {
       const quality = qualities[qi];
       const enc = new JpegStreamEncoder(width, total, quality);
+      const last = qi === qualities.length - 1;
+      let gaveUp = false;
       for (let top = 0; top < total; top += sh) {
         const rows = Math.min(sh, total - top);
         const hit = [];
@@ -54,8 +62,14 @@ export async function composeJpeg(sections, opts = {}) {
         }
         if (onProgress) onProgress({ quality, attempt: qi, done: top + rows, total });
         await tick();
+        const done = top + rows;
+        if (!last && done < total && done >= total * PROBE_SHARE && (enc.size / done) * total > maxBytes * PROBE_MARGIN) {
+          gaveUp = true; // clearly too big at this quality: try the next one without finishing this pass
+          break;
+        }
       }
       releaseAll();
+      if (gaveUp) continue;
       const bytes = enc.finish();
       result = { bytes, height: total, quality, overLimit: bytes.length > maxBytes };
       if (!result.overLimit) break;

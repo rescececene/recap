@@ -5,7 +5,7 @@
 //   칭 = 낯부끄 칭찬  praise it so grandly it is embarrassing
 // Tease only the fan: never the members, the group, other fans or other channels. Facts only from Stats.
 // Lines stay <= 32 characters after filling (one line at >= 34px on a 1000px image).
-import { dateStr, dayNum } from './kst.js?v=20261202d';
+import { dateStr, dayNum } from './kst.js?v=20261202e';
 
 const T = (min, block) => {
   const rows = block.split('\n').map((s) => s.trim()).filter(Boolean);

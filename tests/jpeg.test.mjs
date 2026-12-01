@@ -73,7 +73,7 @@ test('composeJpeg: height = sum, sections drawn at correct offsets', async () =>
   const r = await composeJpeg(secs, { width: 64, stripHeight: 256, makeCanvas: fakeCanvas(log) });
   assert.equal(r.height, 1101);
   assert.equal(r.overLimit, false);
-  assert.equal(r.quality, 92);
+  assert.equal(r.quality, 100); // best quality first when it fits
   // strips tops: 0,256,512,768,1024. a[0,300) b[300,800) c[800,1101)
   assert.deepEqual(log.translates, [0, -256, 44, -212, -468, 32, -224]);
   const r2 = check(r.bytes, 64, 1101);
@@ -117,6 +117,23 @@ test('composeJpeg: prepare before the first strip of a section, release after it
   const bad = { height: 100, async prepare() { ev3.push('prep'); }, release() { ev3.push('rel'); }, draw() { throw new Error('boom'); } };
   await assert.rejects(composeJpeg([bad], { width: 64, makeCanvas: fakeCanvas({ translates: [] }) }));
   assert.deepEqual(ev3, ['prep', 'rel']);
+});
+
+test('composeJpeg: a quality that clearly cannot fit is given up after a third of the rows', async () => {
+  const noisy = (w, h) => ({ ctx: { fillRect() {}, save() {}, restore() {}, translate() {}, getImageData(x, y, ww, rows) { return { data: noise(ww, rows), width: ww, height: rows }; } } });
+  const ev = [];
+  const sec = { height: 2048, async prepare() { ev.push('prep'); }, release() { ev.push('rel'); }, draw() {} };
+  const seen = new Map(); // attempt -> furthest row reached
+  const r = await composeJpeg([sec], {
+    width: 128, stripHeight: 128, maxBytes: 60000, qualities: [100, 30],
+    makeCanvas: noisy, onProgress: ({ attempt, done }) => seen.set(attempt, Math.max(seen.get(attempt) ?? 0, done)),
+  });
+  assert.equal(r.quality, 30);
+  assert.ok(seen.get(0) < 2048 && seen.get(0) >= 2048 / 3, `q100 stopped at ${seen.get(0)}`);
+  assert.equal(seen.get(1), 2048); // the last quality always finishes
+  assert.deepEqual(ev, ['prep', 'rel', 'prep', 'rel']);
+  const c = check(r.bytes, 128, 2048);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
 });
 
 test('composeJpeg: maxBytes 2000 -> quality 55, overLimit true', async () => {
