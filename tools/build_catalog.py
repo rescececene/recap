@@ -67,8 +67,9 @@ def parse_is_live_content(html):
     return m.group(1) == "true"
 
 
-def classify(v, shorts_ids, vid, live, fallback=False):
-    """live: None = no live details / unknown, True = live stream, False = premiere."""
+def classify(v, shorts_ids, vid, live, fallback=False, started=False):
+    """live: None = no live details / unknown, True = live stream, False = premiere.
+    started: video has liveStreamingDetails.actualStartTime; if it is neither short/live/mv it premiered."""
     title = v.get("title", "")
     if vid in shorts_ids:
         return "short"
@@ -78,7 +79,7 @@ def classify(v, shorts_ids, vid, live, fallback=False):
         return "live"
     if MV_RE.search(title) and not NOT_MV_RE.search(title):  # premiered M/Vs stay mv
         return "mv"
-    if live is False:
+    if live is False or started:
         return "premiere"
     return "video"
 
@@ -299,7 +300,7 @@ def fetch_channel_videos(api, channel_id, c_index, watcher_holder):
                 watcher_holder[0] = WatchFetcher()
             live = watcher_holder[0].is_live_content(vid)
         v = {"title": sn["title"], "d": iso_dur(cd.get("duration"))}
-        k = classify(v, shorts, vid, live, fallback)
+        k = classify(v, shorts, vid, live, fallback, started=bool(start))
         out.append({"id": vid, "t": sn["title"], "p": to_epoch(sn.get("publishedAt")), "d": v["d"], "k": k,
                     "ls": to_epoch(start), "le": to_epoch(end), "s": 0, "b": 0,
                     "v": int(st.get("viewCount", 0)), "c": c_index})
@@ -408,8 +409,7 @@ def reclassify(videos):
     for v in videos:
         if v["k"] in ("short", "live"):
             continue
-        k = classify({"title": v["t"], "d": v["d"]}, set(), v["id"], None)
-        v["k"] = "premiere" if (k == "video" and v["k"] == "premiere") else k
+        v["k"] = classify({"title": v["t"], "d": v["d"]}, set(), v["id"], None, started=v["ls"] > 0)
 
 
 def dump(path, obj):

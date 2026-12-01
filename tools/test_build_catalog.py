@@ -67,6 +67,15 @@ class T(unittest.TestCase):
                   "'X' MV Behind", "'X' MV (Performance ver.)", "'X' MV Making", "'X' MV Dance Practice"]:
             self.assertEqual(c(t), "video", t)
 
+    def test_premiere_when_started(self):
+        mk = lambda i, t, k, ls: {"id": i, "t": t, "d": 100, "k": k, "ls": ls}
+        vs = [mk("a", "'X' Official MV Teaser", "video", 5), mk("b", "'X' Official MV", "mv", 5),
+              mk("c", "live talk", "live", 5), mk("d", "plain", "video", 0), mk("e", "'X' MV Reaction", "premiere", 5)]
+        bc.reclassify(vs)
+        self.assertEqual([v["k"] for v in vs], ["premiere", "mv", "live", "video", "premiere"])
+        self.assertEqual(bc.classify({"title": "t #2", "d": 20}, set(), "z", None, started=True), "premiere")
+        self.assertEqual(bc.classify({"title": "'X' MV", "d": 20}, set(), "z", None, started=True), "mv")
+
     def test_debut_prerelease_release_comeback(self):
         D = lambda y, m, d: int(dt.datetime(y, m, d, 12, tzinfo=bc.KST).timestamp())
         vids = [{"id": "yo", "k": "mv", "p": D(2024, 2, 29), "c": 0, "t": "'YoYo' MV"},
