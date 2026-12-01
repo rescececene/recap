@@ -12,3 +12,6 @@ __pycache__/
 
 # Claude Code 작업 폴더(워크트리)
 .claude/
+
+# 지도 원본(다시 받지 않으려고 둠)
+.cache/
