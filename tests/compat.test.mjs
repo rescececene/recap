@@ -20,3 +20,7 @@ test('shipped JS has no lookbehind, .at(), findLast, Object.hasOwn, structuredCl
   }
   assert.deepEqual(bad, []);
 });
+
+test('the page markup has no em dash (copy rule; the landing screen once had one)', () => {
+  assert.ok(!fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('—'));
+});

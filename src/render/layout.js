@@ -63,6 +63,7 @@ const SAYS = {
   dayRepeat: ['하루에', '또 봄', '그날만'],
   now: ['성실함 ㄷㄷ', '아직 걷는 중', '현재 위치'],
   little: ['여기서 시작', '첫 발'],
+  lapsed: ['올해는 이만큼', '올해 기록'],
   total: ['이게 맞냐', '실화냐', '많이도 봄'],
 };
 
@@ -382,11 +383,12 @@ function buildStops(env) {
 
 function littleStops(env) {
   const { S, L, fe, titleOf, entry, pick } = env;
+  const hidden = !entry && (S.resceneCount ?? 0) > 0; // watches exist, but none may be shown (so no start to name)
   return [{
     id: 'little', date: null, rank: 3, order: 0, night: false, big: true,
-    head: [entry ? '출발' : '아직 출발 전'],
-    dt: entry ? `${dot(entry)} · 기록에 남은 첫 리센느 영상` : '기록에 리센느 영상이 아직 없음',
-    num: { text: N(S.resceneCount ?? 0), unit: '개' }, q: L('little'), say: pick(SAYS.little, 'little'),
+    head: [entry ? '출발' : hidden ? '출발 미상' : '아직 출발 전'],
+    dt: entry ? `${dot(entry)} · 기록에 남은 첫 리센느 영상` : hidden ? '기록엔 있는데 그림엔 못 올림' : '기록에 리센느 영상이 아직 없음',
+    num: { text: N(S.resceneCount ?? 0), unit: '개' }, q: L('little'), say: pick(S.lapsed ? SAYS.lapsed : SAYS.little, 'little'),
     photo: S.first && fe(S.first.id) ? { id: S.first.id, role: '첫 영상', title: titleOf(S.first) } : null,
     fold: { name: '출발', sub: entry ? yy(entry) : '' },
   }];
@@ -1211,9 +1213,10 @@ function planFold(env, panels) {
 
 /* ---------- totals ---------- */
 function planTotals(env) {
-  const { S, M, pick } = env;
+  const { S, M, pick, entry, period } = env;
   const rows = [];
-  if (S.daysSinceFirst) rows.push({ a: '걸은 날', v: N(S.daysSinceFirst), small: '일' });
+  // daysSinceFirst counts from the very first watch; the 2026 view's head counts from Jan 1: say which one this is
+  if (S.daysSinceFirst) rows.push({ a: period === '2026' && entry && entry < '2026-01-01' ? '입덕부터 걸은 날' : '걸은 날', v: N(S.daysSinceFirst), small: '일' });
   rows.push({ a: '본 리센느 영상', v: N(S.resceneCount ?? 0), small: '회', ring: true });
   if (S.completion?.total) rows.push({ a: '공식 영상 정주행', v: `${N(S.completion.seen)} / ${N(S.completion.total)}`, small: `남은 ${N(S.completion.total - S.completion.seen)}` });
   if (S.dawn) rows.push({ a: '새벽에 본 것', v: N(S.dawn.count), small: `번 · ${pct(S.dawn.share)}` });
@@ -1302,7 +1305,8 @@ function planOthers(env) {
     y += 56 + 8;
   }
   // nothing to name: the other videos have no channel name in the record, or there are no other videos at all
-  const line = q ?? (o?.total ? `딴 영상 ${N(o.total)}개는 채널 이름이 기록에 없음 ㅋㅋ 증거 불충분` : '딴 채널 기록 0 리센느 외길 인증');
+  const line = q ?? (named.length && o.total ? `딴 영상 ${N(o.total)}개 리센느는 0개 ㅋㅋ 바람 인정`
+    : o?.total ? `딴 영상 ${N(o.total)}개는 채널 이름이 기록에 없음 ㅋㅋ 증거 불충분` : '딴 채널 기록 0 리센느 외길 인증');
   const f = font('sn', 800, 40);
   for (const l of wrapBalanced(M, f, line, x1 - x0, 3, -1.2)) { els.push({ t: 'text', s: l, x: x0, y: y + baseline('sn', 40, 56), f, c: 'q', ls: -1.2, z: 5 }); y += 56; }
   return { key: 'others', height: y + 40, els, meta: { fallback: !q } };

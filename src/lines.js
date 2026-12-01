@@ -136,7 +136,7 @@ export const CARDS = {
   },
   music: (s) => (s.music ? { value: s.music.plays, vars: { n: num(s.music.plays) } } : null),
   year: (s) => (s.yearVideo ? { value: s.yearVideo.count, vars: { n: num(s.yearVideo.count) } } : null),
-  little: (s) => (s.little ? { value: s.resceneCount, vars: { n: num(s.resceneCount) } } : null),
+  little: (s) => (s.little && !s.lapsed ? { value: s.resceneCount, vars: { n: num(s.resceneCount) } } : null),
   outro: (s) => ({ value: s.resceneCount ?? 0, vars: { n: num(s.resceneCount ?? 0) } }),
   entryPath: (s) => (s.entryPath ? { value: Math.max(0, ENTRY.indexOf(s.entryPath)), vars: {} } : null),
   firstFancam: (s) => {
@@ -708,7 +708,7 @@ export const LINES = {
       칭 라방 실시간 {n}번 개근상 후보
       까 실시간 {n}번 라방 알림 소리에 반응하는 몸 ㅋㅋ
       칭 실시간 입장 {n}번 라방 지박령 인증
-      까 라방 실시간 {n}번 공지 뜨면 바로 대기 탐
+      까 라방 실시간 {n}번 공지 뜨면 대기 탐
       칭 실시간 {n}번 라방 귀빈석 고정
     `),
     T(10, `
@@ -1026,7 +1026,7 @@ export const LINES = {
   firstFancam: [
     T(0, `
       칭 첫날부터 {who} 정복 속도 미쳤음
-      까 리센느 첫날 바로 {who} 급하다 급해 ㅋㅋ
+      까 리센느 첫날 {who}까지 급하다 급해 ㅋㅋ
       칭 첫날에 {who}까지 하루 만에 심화반
       까 첫날부터 직캠 순서 같은 건 안 지킴
       칭 입덕 당일 {who} 결단력 탑티어

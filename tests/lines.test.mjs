@@ -429,3 +429,10 @@ test('thatDay never claims speed without proof (Ruling Q): 바로 only with lagM
   // speed words live only in the lagMin <= 60 group
   LINES.thatDay.forEach((t, i) => { if (i !== 5) for (const l of t.lines) assert.ok(!SPEED.test(l), l); });
 });
+
+test('chooseTitle (M4): a lapsed fan and an all-hidden record', () => {
+  assert.equal(chooseTitle({ little: true, lapsed: true, resceneCount: 2 }), '올해 리센느 2회');
+  assert.equal(chooseTitle({ little: true, lapsed: true, resceneCount: 0 }), '올해 리센느 0회');
+  assert.equal(chooseTitle({ little: false, resceneCount: 12, first: null, daysSinceFirst: null }), '리센느 12회 시청');
+  assert.equal(lineFor('little', { little: true, lapsed: true, resceneCount: 2, first: { t: 1, date: '2025-01-01' } }, 1), null);
+});

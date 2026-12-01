@@ -370,3 +370,27 @@ test('real computeStats output renders cleanly (both periods)', () => {
     for (const { t, key } of allTexts(drawn)) for (const b of BAD) assert.ok(!t.includes(b), `${period} ${key}: '${b}' in "${t}"`);
   }
 });
+
+test('바람 지수 (M3): no RESCENE watches but named channels never says the names are missing', () => {
+  const others = { top: [{ ch: '고양이 채널', chId: 'UCcat', count: 90 }], total: 120, ratio: null };
+  const sec = build(zeroStats({ others }), A).find((x) => x.key === 'others');
+  const t = joined(drawAll([sec]));
+  assert.ok(t.includes('리센느는0개') || t.includes('리센느는 0개'), t);
+  assert.ok(!t.includes('기록에없음') && !t.includes('기록에 없음'), t);
+});
+
+test('걸은 날 (M12): the 2026 view of an earlier fan labels the whole-record count', () => {
+  const label = (s) => allTexts(drawAll(build(s, A))).map((x) => x.t).filter((t) => /걸은 날/.test(t));
+  assert.ok(label(y2026Stats(story)).includes('입덕부터 걸은 날'), 'pre-2026 first watch, 2026 view');
+  assert.ok(label(fullStats(story)).includes('걸은 날') && !label(fullStats(story)).includes('입덕부터 걸은 날'));
+});
+
+test('little path (M4): a lapsed fan is not called a newcomer; hidden-only watches do not claim "no videos yet"', () => {
+  const texts = (s) => allTexts(drawAll(build(s, A))).map((x) => x.t).join('\n');
+  const lapsed = texts(littleStats(story, { period: '2026', lapsed: true, resceneCount: 3 }));
+  assert.ok(!/찍먹|입갤|뉴비|여기서 시작|첫 발/.test(lapsed), lapsed);
+  assert.ok(/올해는 ?이만큼|올해 ?기록/.test(joined(drawAll(build(littleStats(story, { period: "2026", lapsed: true, resceneCount: 3 }), A)))), "neutral kicker");
+  const hidden = texts(zeroStats({ resceneCount: 12, little: false }));
+  assert.ok(hidden.includes('기록엔 있는데 그림엔 못 올림'), hidden);
+  assert.ok(!hidden.includes('아직 없음'), hidden);
+});

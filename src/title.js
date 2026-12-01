@@ -20,6 +20,7 @@ function dawnAt(s) {
 }
 
 export function chooseTitle(s) {
+  if (s.little && s.lapsed) return `올해 리센느 ${s.resceneCount}회`; // the record starts before this period: not a newcomer
   if (s.little) return s.resceneCount > 0 ? `리센느 찍먹 ${s.resceneCount}회차` : '리센느 찍먹 대기 중';
   const ten = tenure(s.daysSinceFirst);
 
@@ -55,6 +56,7 @@ export function chooseTitle(s) {
   }
   if (A) return `${A.pre} ${A.alone}`;
   if (N) return solo(N);
+  if (s.first === null) return `리센느 ${s.resceneCount}회 시청`; // every watch is one that is never shown: no start date to call anyone a veteran by
   if (!ten) return '리센느 고인물';
   return s.daysSinceFirst >= 365 ? `리센느 고인물 ${ten}` : `리센느 뉴비 ${ten}`;
 }
