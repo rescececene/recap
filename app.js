@@ -1,10 +1,10 @@
 // Page controller: screens, worker, drawing, save/share, 도장깨기.
-import { loadCatalog } from './src/catalog.js?v=20261202a';
-import { composeJpeg } from './src/render/compose.js?v=20261202a';
-import { loadAssets } from './src/render/assets.js?v=20261202a';
-import { buildSections } from './src/render/sections.js?v=20261202a';
+import { loadCatalog } from './src/catalog.js?v=20261202b';
+import { composeJpeg } from './src/render/compose.js?v=20261202b';
+import { loadAssets } from './src/render/assets.js?v=20261202b';
+import { buildSections } from './src/render/sections.js?v=20261202b';
 
-const VERSION = '20261202a';
+const VERSION = '20261202b';
 const $ = (id) => document.getElementById(id);
 const ERR = {
   NOT_TAKEOUT: '유튜브 기록 파일이 아니에요. 테이크아웃에서 받은 zip을 그대로 넣어 주세요.',
@@ -109,7 +109,7 @@ function progress(frac, step) {
 
 function start(files) {
   show('work'); t0 = Date.now(); S.maxFrac = 0; progress(0, '파일을 읽고 있어요');
-  const w = new Worker('./src/worker.js?v=20261202a', { type: 'module' });
+  const w = new Worker('./src/worker.js?v=20261202b', { type: 'module' });
   S.worker = w;
   w.onmessage = async (e) => {
     const m = e.data;
