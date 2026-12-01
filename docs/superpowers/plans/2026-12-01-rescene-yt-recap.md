@@ -137,7 +137,13 @@ test('en nnbsp', () => assert.match(htmlItems([{kind:'watch',t:kst(2026,1,1,0,5)
  "videos":[{"id":"…","t":"title","p":1711411200,"d":215,"k":"mv","ls":0,"le":0,"s":0,"b":1}],
  "comebacks":[{"date":"2024-03-26","title":"…","id":"…"}]}
 ```
-`p`/`ls`/`le` are epoch seconds (0 = none); `s` = sprite slot (`sheet = floor(s/per)`); `b` = big thumb exists. CLI: `py -3 -X utf8 tools/build_catalog.py [--topic UC…]`.
+`p`/`ls`/`le` are epoch seconds (0 = none); `s` = sprite slot (`sheet = floor(s/per)`); `b` = big thumb exists. CLI: `py -3 -X utf8 tools/build_catalog.py [--topic UC…] [--tracker PATH]`.
+
+**Shorts-tracker additions** (user: "쇼츠추적기처럼 #리센느 #메이 이런 리센느 관련 영상인지 찾으려는 거였어"): read the tracker DB read-only (`--tracker`, default the newest `C:\Users\kbs\shorts-watch\data\backup\<date>\data\shorts.db`; open with `file:…?mode=ro`, never write) and add three fields to `catalog.json`:
+- `"rel": ["id", …]` — every tracker video whose `judge1.data.about_rescene` is true (26,318 on 2026-12-01), minus ids already in `videos`.
+- `"fanCh": ["UC…", …]` — channels with ≥ 10 tracker videos of which ≥ 90% are `about_rescene`.
+- `"nofeat": ["id", …]` — ids with `judge1.data.suspicious` true or a `reviews.state` of `posted`; counted, never shown by title or thumbnail.
+Add `test_tracker_extract` (a temp SQLite DB with 4 videos: related, unrelated, related+suspicious, posted → `rel` has 3, `nofeat` has 2, `fanCh` threshold respected).
 
 Rules: uploads = `UU` + id[2:]. Shorts = ids in playlist `UUSH` + id[2:] (check `playlistItems` accepts it; if it errors, fallback `d ≤ 180 and '#shorts' in title.lower()`). Videos with `liveStreamingDetails.actualStartTime` → fetch the watch page and read `"isLiveContent":true|false` → `live` | `premiere` (`ls`/`le` from actual start/end). `mv` = title matches `/M\/?V\b|뮤직비디오/i` and not short/live. Else `video`. Sprite slots 128×72 WebP q≈60; big thumbs 640×360 JPEG q≈82 for every `mv` plus the 30 most-viewed non-shorts. Budget: all sprites + big ≤ 8 MB (lower quality if over). `comebacks` = `data/comebacks.json` if it exists, else all `mv` (printed for the user to confirm in Task 11).
 
@@ -210,7 +216,9 @@ Rules: a Blob whose first bytes are `PK` is a zip; inside, read only entries end
 
 **Interfaces — Produces:**
 - `loadCatalog(json): Catalog`
-- `isRescene(w: Watch, cat): boolean` = `cat.byId.has(w.id) || w.chId === cat.channelId || /rescene|리센느/i.test(w.title) || /rescene|리센느/i.test(w.ch ?? '')`
+- `loadCatalog` also builds `cat.related: Set<string>` (from `rel`), `cat.fanChannels: Set<string>` (from `fanCh`), `cat.noFeature: Set<string>` (from `nofeat`).
+- `isRescene(w: Watch, cat): boolean` = `cat.byId.has(w.id) || cat.related.has(w.id) || w.chId === cat.channelId || cat.fanChannels.has(w.chId) || /rescene|리센느/i.test(w.title) || /rescene|리센느/i.test(w.ch ?? '') || (membersIn(w.title).length >= 2) || (membersIn(w.title).length === 1 && RESCENE_CLUES.test(w.title))` where `RESCENE_CLUES` is a regex of RESCENE song titles and fandom words chosen from the tracker's related titles (record the list and where it came from in a comment).
+- `canFeature(id, cat): boolean` = `!cat.noFeature.has(id)` — Stats must skip non-featurable ids when picking anything shown by title (top3, fancam, first, peak release, yearVideo, lowest-view, etc.), while still counting them.
 - `isResceneMusic(w, cat): boolean` = `w.music && (cat.byId.has(w.id) || cat.topicIds.has(w.chId) || /rescene|리센느/i.test(w.ch ?? '') || /rescene|리센느/i.test(w.title))`
 - `membersIn(title): string[]` — names `원이 리브 미나미 메이 제나` in that order, unique. Korean: `(?<![가-힣])(원이|리브|미나미|메이|제나)(?=$|[^가-힣]|(?:이랑|랑|이가|가|의|는|은|를|을|와|과|도|만|한테|에게|님|씨)(?:$|[^가-힣]))`. English: `\b(WONI|Woni|LIV|MINAMI|Minami|MAY|ZENA|Zena)\b` (LIV and MAY uppercase only).
 - `isFancam(title): boolean` = `/직캠|세로캠|페이스캠|개인캠|fan\s?cam|face\s?cam|\bfocus\b/i`
@@ -222,6 +230,11 @@ assert.ok(isRescene({id:'MVxxxxxxxxx',title:'x',ch:null,chId:null}, cat));      
 assert.ok(isRescene({id:'zzzzzzzzzzz',title:'x',ch:'RESCENE',chId:'UCtKtCiaWRz-d3EZn2xd1mdA'}, cat));
 assert.ok(isRescene({id:'zzzzzzzzzzz',title:'Rescene 미나미 직캠',ch:'MBCkpop',chId:'UCx'}, cat));
 assert.ok(!isRescene({id:'zzzzzzzzzzz',title:'미나미 직캠',ch:'MBCkpop',chId:'UCx'}, cat));
+assert.ok(isRescene({id:'REL00000001',title:'귀여운 순간',ch:'누군가',chId:'UCy'}, cat));          // tracker 'rel'
+assert.ok(isRescene({id:'zzzzzzzzzzz',title:'오늘의 영상',ch:'팬채널',chId:'UCfan0000000000000000001'}, cat)); // fanCh
+assert.ok(!isRescene({id:'zzzzzzzzzzz',title:'어딜 감히 메이한테 덤벼 #오버워치 #메이',ch:'게임',chId:'UCz'}, cat));
+assert.ok(isRescene({id:'zzzzzzzzzzz',title:'둘이 붙여놓으면 #원이 #미나미',ch:'모음',chId:'UCz'}, cat));
+assert.ok(!canFeature('NOFEAT00001', cat) && canFeature('MVxxxxxxxxx', cat));
 assert.deepEqual(membersIn('[RESCENE] 미나미의 하루'), ['미나미']);
 assert.deepEqual(membersIn('원이랑 리브 브이로그'), ['원이','리브']);
 assert.deepEqual(membersIn('올리브 오일 메이크업'), []);
@@ -263,6 +276,7 @@ Definitions (R = RESCENE YouTube watches in the period, Y = all non-Music watche
 - `streak`: longest run of consecutive KST dates with ≥ 1 R → `{days, from, to}` (ties → most recent).
 - `music`: Music watches in period with `isResceneMusic` → `plays`, top title.
 - `yearVideo`: only when period is 'all': top of R restricted to 2026 by count (ties → longer catalog `dur`), `durSec` from catalog or null. In period '2026' it is null.
+- Anything shown by title or thumbnail (first, top3, fancam, dawn.latest, peak.release, fastest.best, yearVideo, and later 'lowest views') skips ids where `canFeature` is false; counts still include them.
 - Null for any card without data; never NaN.
 
 - [ ] **Step 1: Failing tests** — one test per definition above with hand-built watches via `kst(...)`, including: dawn 00:00 and 04:59 count, 05:00 does not, `latest` is 04:59; period '2026' excludes 2025-12-31 23:59 KST and includes 2026-01-01 00:00 KST; streak dates 1,2,3,5,6 → `{days:3}`; comeback 1/day before and 3/day after → `ratio 3`; fastest first watch 2 min after `pub` → `lagMin 2`; live watch inside `ls..le` → `realtime 1`; music plays never change `resceneCount` or `share`; `little` with 4 watches; empty input → every card null, no NaN anywhere (`JSON.stringify` has no `null` numbers in counts)
