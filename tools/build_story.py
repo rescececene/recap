@@ -2,7 +2,7 @@
 """Build data/story.json (+ story_sources.json, thumbs/story/*.jpg) from the research file, then merge into
 catalog.json (rel) and events.json (birthdays).
 
-Usage:  py -3 -X utf8 tools/build_story.py [--src PATH] [--thumbs DIR] [--merge-only | --series]
+Usage:  py -3 -X utf8 tools/build_story.py [--src PATH] [--thumbs DIR] [--merge-only | --series | --events]
 
 * default source: <main tree>/lab/story/story.json (git-ignored research output) + its thumbs/ folder.
 * --merge-only (also called at the end of build_catalog.py, so `--offline` re-runs keep the story data):
@@ -11,6 +11,10 @@ Usage:  py -3 -X utf8 tools/build_story.py [--src PATH] [--thumbs DIR] [--merge-
   Data API (env YT_API_KEY; playlistItems + videos only, 2 units per series), add the series story markers
   (+ their thumbnails) to the committed data/story.json, then merge.  The merge step also puts every series
   episode into catalog rel/relV.
+* --events [PATH]: add RESCENE's big stages from <main tree>/lab/story/events_candidates.json (+ thumbs_events/)
+  to the committed data/story.json: every non-uncertain big stage as its own 'stage' marker, the university
+  festivals grouped into one 'festivals' marker per season (every festival kept in `items`).  Re-running replaces
+  the 'stage' / 'festivals' markers, so it is idempotent; their videos reach rel/relV through the normal merge.
 """
 import argparse
 import json
@@ -46,6 +50,11 @@ SERIES_MARKERS = [  # story markers whose videos are series episodes
     {"date": "2026-03-27", "kind": "variety", "title": "리센느 봄나들이 · 나연수",
      "note": "리센느 멤버들과 카니발 타고 봄나들이.", "ids": ["2ej7jEBCJnQ"]},
 ]
+DEFAULT_EVENTS = r"C:\Users\kbs\recap-web\lab\story\events_candidates.json"
+EVENT_KINDS = ("stage", "festivals")  # markers owned by the events step
+SEASONS = {3: "봄", 4: "봄", 5: "봄", 6: "봄", 7: "여름", 8: "여름", 9: "가을", 10: "가을", 11: "가을"}
+SCHOOL = re.compile(r"\S*대학교(?:\s+(?:\S*캠퍼스|ERICA))?")
+VID_KEYS = ("id", "title", "channel", "published", "views")
 API = "https://www.googleapis.com/youtube/v3/"
 META_PAREN = re.compile(r"\s*\([^()]*(?:나무위키|확인|기준|안 나간|아직 영상)[^()]*\)")
 
@@ -101,8 +110,11 @@ def _merge_ids(cat, id_views):
 
 def merge_rel(cat, story):
     """Story videos count as RESCENE: add to rel (+relV) unless already a catalog video / rel / nofeat."""
-    views = {v["id"]: v["views"] for m in story for v in m["videos"]}
-    return _merge_ids(cat, [(vid, views[vid]) for vid in story_ids(story)])
+    views = {}  # also the videos of every festival inside a 'festivals' marker (`items`)
+    for m in story:
+        for v in list(m["videos"]) + [v for it in m.get("items", []) for v in it["videos"]]:
+            views[v["id"]] = v["views"]
+    return _merge_ids(cat, list(views.items()))
 
 
 def merge_series(cat, series):
@@ -233,6 +245,130 @@ def thumbs_total(out_dir):
     return sum(os.path.getsize(os.path.join(out_dir, f)) for f in os.listdir(out_dir) if f.endswith(".jpg"))
 
 
+# ---------------------------------------------------------------- events (big stages + university festivals)
+def _vids(m):
+    return [{k: v[k] for k in VID_KEYS} for v in m["videos"]]
+
+
+def school_name(place):
+    """'충남대학교 농업생명과학대학 운동장' -> '충남대학교'; campus names stay ('동국대학교 WISE캠퍼스')."""
+    m = SCHOOL.search(place or "")
+    return m.group(0) if m else (place or "")
+
+
+def season_of(date):
+    return date[:4], SEASONS.get(int(date[5:7]), "겨울")
+
+
+def build_events(cands):
+    """-> (markers, sources, skipped uncertain).  Big stages one marker each; festivals one marker per season."""
+    skipped = [m for m in cands if m.get("uncertain")]
+    kept = sorted((m for m in cands if not m.get("uncertain")), key=lambda m: (m["date"], m["title"]))
+    markers = [{"date": m["date"], "kind": "stage", "title": m["title"], "note": one_sentence(m["note"]),
+                "place": m["place"], "videos": _vids(m)} for m in kept if m.get("group") != "univ"]
+    groups = {}
+    for m in kept:
+        if m.get("group") == "univ":
+            groups.setdefault(season_of(m["date"]), []).append(m)
+    for (year, season), fs in groups.items():
+        best = {}
+        for f in fs:
+            for v in _vids(f):
+                best.setdefault(v["id"], v)
+        top = sorted(best.values(), key=lambda v: (-v["views"], v["id"]))[:3]
+        schools = []
+        for f in fs:
+            n = school_name(f["place"])
+            if n not in schools:
+                schools.append(n)
+        markers.append({"date": fs[0]["date"], "kind": "festivals", "title": f"{year} {season} 대학 축제 · {len(fs)}곳",
+                        "note": " · ".join(schools),
+                        "items": [{"date": f["date"], "place": f["place"], "title": f["title"], "videos": _vids(f)}
+                                  for f in fs],
+                        "videos": top})
+    markers.sort(key=lambda m: (m["date"], m["kind"]))
+    sources = [{"date": m["date"], "title": m["title"], "source": m.get("source", "")} for m in kept]
+    return markers, sources, skipped
+
+
+def event_thumb_ids(markers, minimal=False):
+    """All event video ids; minimal = only the season groups' top videos + each stage's first video."""
+    out = []
+    for m in markers:
+        vs = m["videos"][:1] if (minimal and m["kind"] == "stage") else list(m["videos"])
+        if not minimal:
+            vs += [v for it in m.get("items", []) for v in it["videos"]]
+        for v in vs:
+            if v["id"] not in out:
+                out.append(v["id"])
+    return out
+
+
+def copy_thumb(src, dst):
+    """Candidates' thumbs are already 480x270 story thumbs: copy as is, otherwise re-make."""
+    import shutil
+    from PIL import Image
+    with Image.open(src) as im:
+        same = im.size == (THUMB_W, THUMB_H) and im.format == "JPEG"
+    if same:
+        shutil.copyfile(src, dst)
+        return os.path.getsize(dst)
+    return make_thumb(src, dst)
+
+
+def apply_events(cands, thumbs_dir, data_dir=DATA, budget=None):
+    """Replace the 'stage'/'festivals' markers in the committed story.json (+ sources, thumbnails).
+    -> dict(stages, groups, festivals, skipped, thumbs, missing, trimmed)."""
+    budget = THUMB_BUDGET if budget is None else budget
+    sp, srcp = os.path.join(data_dir, "story.json"), os.path.join(data_dir, "story_sources.json")
+    markers, sources, skipped = build_events(cands)
+    base = [m for m in _load(sp) if m["kind"] not in EVENT_KINDS]
+    story = sorted(base + markers, key=lambda m: (m["date"], m["kind"]))
+    tdir = os.path.join(data_dir, "thumbs", "story")
+    os.makedirs(tdir, exist_ok=True)
+    missing = []
+    for vid in event_thumb_ids(markers):
+        dst, src = os.path.join(tdir, vid + ".jpg"), os.path.join(thumbs_dir, vid + ".jpg")
+        if os.path.isfile(dst):
+            continue
+        if os.path.isfile(src):
+            copy_thumb(src, dst)
+        else:
+            missing.append(vid)
+    trimmed = 0
+    if thumbs_total(tdir) > budget:  # keep only the groups' top videos + the stages' first video
+        keep = set(story_ids(base)) | set(event_thumb_ids(markers, minimal=True))
+        for vid in event_thumb_ids(markers):
+            f = os.path.join(tdir, vid + ".jpg")
+            if vid not in keep and os.path.isfile(f):
+                os.remove(f)
+                trimmed += 1
+    total = thumbs_total(tdir)
+    if total > budget:
+        sys.exit(f"스토리 썸네일 {total} bytes > 한도 {budget}")
+    _dump(sp, story)
+    old = _load(srcp) if os.path.exists(srcp) else []
+    seen, src = set(), []
+    for e in old + sources:
+        k = (e["date"], e["title"], e["source"])
+        if k not in seen:
+            seen.add(k)
+            src.append(e)
+    src.sort(key=lambda e: e["date"])
+    _dump(srcp, src)
+    fest = [m for m in markers if m["kind"] == "festivals"]
+    return {"stages": len(markers) - len(fest), "groups": len(fest), "festivals": sum(len(m["items"]) for m in fest),
+            "skipped": [f"{m['date']} {m['title']}" for m in skipped], "thumbs": total, "missing": missing,
+            "trimmed": trimmed}
+
+
+def run_events(path, thumbs=None):
+    r = apply_events(_load(path), thumbs or os.path.join(os.path.dirname(path), "thumbs_events"))
+    print(f"큰 무대 {r['stages']}, 대학 축제 묶음 {r['groups']} (축제 {r['festivals']}곳), 불확실 제외 {r['skipped']}, "
+          f"썸네일 {r['thumbs']} bytes (줄임 {r['trimmed']}, 누락 {r['missing']})")
+    return r
+
+
 # ---------------------------------------------------------------- series (YouTube Data API)
 def _api(path, key, **params):
     """One Data API call (1 unit).  The key never appears in output: errors show only the HTTP status."""
@@ -311,6 +447,7 @@ def main():
     ap.add_argument("--thumbs", default=None)
     ap.add_argument("--merge-only", action="store_true")
     ap.add_argument("--series", action="store_true")
+    ap.add_argument("--events", nargs="?", const=DEFAULT_EVENTS, default=None, metavar="PATH")
     a = ap.parse_args()
     srp = os.path.join(DATA, "series.json")
     if a.series:
@@ -322,6 +459,8 @@ def main():
         n, total = apply_series_markers(series)
         print(f"시리즈 {[(s['name'], len(s['ids'])) for s in series]}, API {units} units, "
               f"마커 추가 {n}, 썸네일 {total} bytes")
+    elif a.events:
+        run_events(a.events)
     elif not a.merge_only:
         raw = _load(a.src)
         story, sources = build_story(raw)
@@ -334,6 +473,8 @@ def main():
         _dump(os.path.join(DATA, "story_sources.json"), sources)
         if os.path.exists(srp):  # a full rebuild keeps the series markers
             apply_series_markers(_load(srp))
+        if os.path.exists(DEFAULT_EVENTS):  # ... and the big stages / festivals
+            run_events(DEFAULT_EVENTS)
         print(f"마커 {len(raw)} -> {len(story)} (제외 {len(raw) - len(story)}), 영상 {len(ids)}, "
               f"썸네일 {total} bytes, 누락 {missing}")
     res = merge_into_data()
