@@ -6,7 +6,6 @@ import { chooseTitle } from '../title.js?v=20261202c';
 import { W, font, baseline, textWidth, wrapText, wrapBalanced, ellipsize, routeXAt } from './draw.js?v=20261202c';
 
 export const ATTRIBUTION = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
-export const DEBUT = '2024-03-26';
 export const DAY1000 = '2026-12-20';
 export const SITE = 'rescececene.github.io/recap';
 
@@ -46,7 +45,7 @@ const SAYS = {
   firstSearch: ['직접 찾음', '검색 입문', '첫 검색'],
   ring: ['실화냐', '이게 맞냐', '또 봄'],
   peak: ['그날 폭주', '하루 최고', '이날 뭐임'],
-  comeback: ['컴백 버프', '바로 반응', '컴백 효과'],
+  comeback: ['컴백 버프', '컴백 화력', '컴백 효과'],
   streak: ['개근', '안 빠짐', '매일 옴'],
   hiatus: ['어디 감', '잠수 탐', '실종 신고'],
   back: ['돌아옴', '복귀', '귀환'],
@@ -82,7 +81,7 @@ const dateKo = (ymd) => `${Number(ymd.slice(5, 7))}월 ${Number(ymd.slice(8, 10)
 const partOfDay = (h) => (h < 5 ? '새벽' : h < 9 ? '아침' : h < 12 ? '오전' : h < 18 ? '오후' : h < 21 ? '저녁' : '밤');
 const clock12 = (h, m) => `${h % 12 || 12}:${String(m).padStart(2, '0')}`;
 const timeKo = (t) => { const [h, m] = hm(t); return `${partOfDay(h)} ${clock12(h, m)}`; };
-const clockShort = (t) => { const [h, m] = hm(t); return `${h % 12 || 12}시${m ? ` ${m}분` : ''}`; };
+const clockHM = (t) => { const [h, m] = hm(t); return clock12(h, m); };
 const durKo = (sec) => {
   const s = Math.round(sec);
   if (s >= 3600) return `${Math.floor(s / 3600)}시간${Math.floor((s % 3600) / 60) ? ` ${Math.floor((s % 3600) / 60)}분` : ''}`;
@@ -177,7 +176,7 @@ export function planRecap(stats, assets, opts = {}) {
   });
   if (!little) sections.push(planFold(env, panelPlans));
   if (!little) sections.push(planTotals(env));
-  if (S.others && !opts.hideOthers) { const o = planOthers(env); if (o) sections.push(o); }
+  if (!opts.hideOthers) sections.push(planOthers(env));
   sections.push(planTitle(env));
   sections.push(planLast(env));
   if (!little) sections.push(planLegend(env));
@@ -191,7 +190,7 @@ function normalizePlaces(list) {
     const route = (p.route ?? []).map(([x, y]) => [Number(x), Number(y)]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)).sort((a, b) => a[1] - b[1]);
     return {
       key: p.key, name: p.name ?? p.key, from: p.from, to: p.to, w: p.w ?? W, h: p.h ?? 4000,
-      place: p.place ?? { x: 500, y: 600 }, route: route.length >= 2 ? route : [[500, 0], [500, p.h ?? 4000]], img: p.img ?? null, i,
+      place: p.place ?? { x: 500, y: 600 }, route: route.length >= 2 ? route : [[500, 0], [500, p.h ?? 4000]], real: !!(p.real ?? p.img), i,
     };
   }).map((p, i, all) => ({ ...p, start: p.from, end: all[i + 1] ? addDays(all[i + 1].from, -1) : '9999-12-31' }));
 }
@@ -332,7 +331,7 @@ function buildStops(env) {
       const wt = pubT != null ? pubT + b.lagMin * 60000 : null;
       const [h, m] = wt != null ? hm(wt) : [0, 0];
       add({ id: 'fast', date: dd, head: [], dt: pubT != null ? `${dot(d)} · ${timeKo(pubT)} 공개` : null, num: { text: N(lag), unit: '분 만에 통과' },
-        q: L('fast'), say: pubT != null ? `${clockShort(pubT)} 공개 ${clockShort(wt)}` : pick(SAYS.fast, 'fast'),
+        q: L('fast'), say: pubT != null ? `${clockHM(pubT)} 공개 ${clockHM(wt)}` : pick(SAYS.fast, 'fast'),
         photo: { id: b.id, role: wt != null ? `${md(kd(wt))} ${clock12(h, m)}` : '제일 빨리 본 영상', title: titleOf(b) },
         fold: { name: `${N(lag)}분 컷`, sub: d ? yy(d) : '' } });
     } else {
@@ -487,7 +486,6 @@ function planLittlePanels(env, places, stops) {
  * then mark night/tunnel spans and road styles.
  */
 function layoutPanel(env, P0, items, o) {
-  const { S } = env;
   const venueIt = items.find((x) => x.type === 'venue');
   // When the blocks above (or below) the place need more height than the map has there, zoom the map in a little
   // around the place (at most 1.6x) instead of leaving bare paper.
@@ -514,7 +512,7 @@ function settle(env, P, items, venueIt) {
     for (const it of items) {
       y += gapBefore(prev, it);
       it.top = y;
-      buildItem(env, P, it, rx, ct);
+      buildItem(env, P, it, rx);
       y = it.top + it.h;
       prev = it;
     }
@@ -529,7 +527,7 @@ function settle(env, P, items, venueIt) {
     const rx = (y) => routeXAt(P.route, y + ct);
     let y = PAD_TOP;
     let prev = null;
-    for (const it of items) { y += gapBefore(prev, it); it.top = y; buildItem(env, P, it, rx, ct); y = it.top + it.h; prev = it; }
+    for (const it of items) { y += gapBefore(prev, it); it.top = y; buildItem(env, P, it, rx); y = it.top + it.h; prev = it; }
     Hc = y + PAD_BOTTOM;
   }
   return { cropTop, Hc };
@@ -571,7 +569,7 @@ function finishPanel(env, P0, P, items, o, venueIt, cropTop, Hc) {
 
   const els = [];
   for (const it of items) for (const e of it.els) els.push({ ...e, th: e.th ?? it.theme });
-  const real = !!P.img;
+  const real = !!P0.real;
   const gags = [];
   if (items.some((it) => it.stop?.gag?.type === 'ring')) gags.push('ring');
   if (items.some((it) => it.stop?.gag?.type === 'jam')) gags.push('jam');
@@ -587,8 +585,9 @@ function finishPanel(env, P0, P, items, o, venueIt, cropTop, Hc) {
     section: {
       key: `panel:${P.key}`, height: Hc,
       meta: { gags, place: P.key },
-      panel: { img: P0.img, w: P0.w, h: P0.h, scale: P.scale ?? 1, ox: P0.place.x * (1 - (P.scale ?? 1)), cropTop, name: P.name, real, example: env.example, route, spans, holes, topTheme, bottomTheme },
+      panel: { imgKey: real ? `map:${P0.key}` : null, w: P0.w, h: P0.h, scale: P.scale ?? 1, ox: P0.place.x * (1 - (P.scale ?? 1)), cropTop, name: P.name, real, example: env.example, route, spans, holes, topTheme, bottomTheme },
       els,
+      keys: [...new Set([...(real ? [`map:${P0.key}`] : []), ...els.filter((e) => e.t === 'photo').map((e) => e.key)])],
     },
   };
 }
@@ -604,10 +603,10 @@ function gapBefore(prev, it) {
 }
 
 /* ---------- items ---------- */
-function buildItem(env, P, it, rx, cropTop) {
+function buildItem(env, P, it, rx) {
   it.els = [];
   if (it.type === 'story') return buildLabel(env, it, rx);
-  if (it.type === 'venue') return buildVenue(env, P, it, rx, cropTop);
+  if (it.type === 'venue') return buildVenue(env, P, it);
   if (it.type === 'unwalked') return buildUnwalked(env, it, rx);
   if (it.type === 'sign') return buildSign(env, it, rx);
   return buildStop(env, it, rx);
@@ -680,7 +679,7 @@ function subLinesOf(m, name) {
 }
 
 /** The panel's real place: ring on the exact spot + date, big name, description (+ '그날 나' note). */
-function buildVenue(env, P, it, rx, cropTop) {
+function buildVenue(env, P, it) {
   const M = env.M;
   const V = it.venue;
   const ax = P.place.x;
@@ -691,6 +690,7 @@ function buildVenue(env, P, it, rx, cropTop) {
   let ls = V.ls;
   while (textWidth(M, font('sr', 800, size), V.name, ls) > avail && size > 48) { size -= 4; ls = Math.max(0, ls - 2); }
   const fName = font('sr', 800, size);
+  const vName = ellipsize(M, fName, V.name, avail, ls);
   const above = Math.round(size * 0.72) + 16;
   const A = it.top + above + 44;
   const align = right ? 'left' : 'right';
@@ -704,8 +704,8 @@ function buildVenue(env, P, it, rx, cropTop) {
   const dateS = dot(V.date);
   plateFor(dateS, fDate, A - above, 1, 0.8);
   els.push({ t: 'text', s: dateS, x: lx, y: A - above, f: fDate, c: 'vdate', align, ls: 1, z: 5 });
-  plateFor(V.name, fName, A + 10, ls, 0.85, 0.25);
-  els.push({ t: 'text', s: V.name, x: right ? lx - 3 : lx + 3, y: A + 10, f: fName, c: 'name', align, ls, z: 5 });
+  plateFor(vName, fName, A + 10, ls, 0.85, 0.25);
+  els.push({ t: 'text', s: vName, x: right ? lx - 3 : lx + 3, y: A + 10, f: fName, c: 'name', align, ls, z: 5 });
   let by = A + 62;
   for (const s of [V.sub, V.sub2].filter(Boolean)) {
     const f = font('sr', 400, 34);
@@ -802,7 +802,7 @@ function buildStop(env, it, rx) {
       if (ph.hi) x = r.left + 50 >= w ? 40 : r.right + 50 >= w ? 960 - w : Math.round((W - w) / 2);
       else x = prefLeft ? (r.left + 50 >= w ? 40 : Math.round((W - w) / 2)) : (r.right + 50 >= w ? 960 - w : Math.round((W - w) / 2));
       const cap = captionOf(M, st.photo, x, w);
-      els.push({ t: 'photo', id: st.photo.id, x, y, w, h, ph, cap, z: 6 });
+      els.push({ t: 'photo', id: st.photo.id, key: ph.key, x, y, w, h, cap, z: 6 });
       y += h + 52;
     }
   }
@@ -935,8 +935,8 @@ function qLines(env, els, q, x0, w, y) {
 }
 
 function dotsRow(els, d, x0, w, y) {
-  const step = Math.min(48, Math.floor((w - 40) / Math.max(1, d.total - 1)));
-  const r = Math.min(16, Math.floor(step / 2) - 2);
+  const step = Math.max(2, Math.min(48, Math.floor((w - 40) / Math.max(1, d.total - 1))));
+  const r = Math.max(2, Math.min(16, Math.floor(step / 2) - 2));
   for (let i = 0; i < d.total; i++) els.push({ t: 'odot', x: x0 + 18 + i * step, y: y + 22, r, on: i < d.on, z: 7 });
   return y + 44;
 }
@@ -978,20 +978,23 @@ function placeSay(env, els, say, ring, x0, w, y, limit, R, ringS) {
   if (!say) return y;
   const M = env.M;
   const fS = font('sn', 800, 38);
-  const sw = M(fS, say);
+  const sw = textWidth(M, fS, say, -1);
   const { cx, cy, rx, ry } = ring;
+  const right = Math.min(x0 + w, 960);
   const sx = cx + rx + 86;
-  if (sx + sw <= Math.min(limit, 976)) {
+  if (sx + sw <= Math.min(limit, 960)) {
     els.push({ t: 'say', s: say, x: sx, y: cy - 24 + baseline('sn', 38, 48), z: 8 });
     els.push({ t: 'arrow', x1: sx - 12, y1: cy + 2, x2: cx + rx + 14, y2: cy + 10, seed: Math.floor(R() * 4294967296), z: 8 });
     return y;
   }
-  let bx = cx - rx + 120;
-  if (bx + sw > x0 + w) bx = Math.max(x0 + 70, x0 + w - sw);
+  // under the ring: a little right of its left edge, pulled back so it ends inside the column; wraps, then cuts
+  let bx = Math.max(x0 + 70, cx - rx + 120);
+  if (bx + sw > right) bx = Math.max(x0 + 70, right - sw);
+  const lines = wrapText(M, fS, say, Math.max(60, right - bx), 2, -1);
   const by = cy + ry + 34;
-  els.push({ t: 'say', s: say, x: bx, y: by + baseline('sn', 38, 48), z: 8 });
+  lines.forEach((l, i) => els.push({ t: 'say', s: l, x: bx, y: by + i * 46 + baseline('sn', 38, 48), z: 8 }));
   els.push({ t: 'arrow', x1: bx - 14, y1: by + 28, x2: bx - 66, y2: cy + ry + 8, seed: Math.floor(R() * 4294967296), z: 8 });
-  return Math.max(y, by + 48 + 6);
+  return Math.max(y, by + 48 + (lines.length - 1) * 46 + 6);
 }
 
 /** The roundabout block in two columns around a straight road (v4 '02'). */
@@ -1115,7 +1118,7 @@ function planHead(env) {
   const edText = walked ? `${N(walked)}일 걸은 길 지도` : '아직 출발 전 지도';
   els.push({ t: 'text', s: edText, x: cx + edW + 24, y: y + 12 + baseline('sr', 38, 56), f: font('sr', 400, 38), c: 'ink', z: 5 });
   y += 80 + 22;
-  const real = (env.A.places ?? []).some((p) => p.img);
+  const real = (env.A.places ?? []).some((p) => p.real ?? p.img);
   els.push({ t: 'text', s: real ? '아래로 내리면 앞으로 감 · 지도는 전부 진짜' : '아래로 내리면 앞으로 감', x: cx, y: y + baseline('sr', 38, 56), f: font('sr', 400, 38), c: 'ink2', z: 5 });
   y += 56 + 28;
   els.push({ t: 'rule', x1: cx, y1: y, x2: bx + bw - 44, y2: y, c: 'ink', w: 1, z: 4 });
@@ -1179,12 +1182,14 @@ function planFold(env, panels) {
     for (let c = 0; c < NC; c++) { const i = r * NC + c; if (i < list.length) pts.push({ x: xs[c], y: yy0, e: list[i] }); }
     if (r === 0) path.push(['M', cols[0], yy0]);
     if (r < rows - 1) { const xb = rev ? xl : xr; path.push(['L', xb, yy0], ['A', gap / 2, rev ? 0 : 1, xb, yy0 + gap]); }
-    else path.push(['L', pts[pts.length - 1].x, yy0]);
+    else if (pts.length) path.push(['L', pts[pts.length - 1].x, yy0]);
   }
-  els.push({ t: 'foldPath', path, z: 2 });
-  if (pts.length > 1 && pts[0].e.pre) els.push({ t: 'foldDots', x1: pts[0].x, y1: pts[0].y, x2: pts[1].x, y2: pts[1].y, z: 2.5 });
-  const lastP = pts[pts.length - 1];
-  els.push({ t: 'foldArrow', x: lastP.x, y: lastP.y, x2: 880, z: 2.5 });
+  if (pts.length) {
+    els.push({ t: 'foldPath', path, z: 2 });
+    if (pts.length > 1 && pts[0].e.pre) els.push({ t: 'foldDots', x1: pts[0].x, y1: pts[0].y, x2: pts[1].x, y2: pts[1].y, z: 2.5 });
+    const lastP = pts[pts.length - 1];
+    els.push({ t: 'foldArrow', x: lastP.x, y: lastP.y, x2: 880, z: 2.5 });
+  }
   const fName = (mine) => font('sr', mine ? 700 : 400, 34);
   for (const p of pts) {
     const mine = p.e.n > 0;
@@ -1197,7 +1202,7 @@ function planFold(env, panels) {
   const left = env.today ? dn(DAY1000) - dn(env.today) : null;
   els.push({ t: 'text', s: '길은 지도 밖으로 이어짐', x: px0 + 48, y: y + baseline('sr', 34, 48), f: font('sr', 400, 34), c: 'ink2', z: 5 });
   y += 48;
-  const tail = left == null ? '' : left > 0 ? `, ${N(left)}일 남음` : left === 0 ? ', 바로 오늘' : `, ${N(-left)}일 지남`;
+  const tail = left == null ? '' : left > 0 ? `, ${N(left)}일 남음` : left === 0 ? ', 오늘이 그날' : `, ${N(-left)}일 지남`;
   els.push({ t: 'runs', x: px0 + 48, y: y + baseline('sr', 34, 48), runs: [{ s: `데뷔 1000일 · ${dot(DAY1000)}`, f: font('ds', 400, 34), c: 'ink' }, { s: tail, f: font('sr', 400, 34), c: 'ink2' }], z: 5 });
   y += 48 + 48;
   els.unshift({ t: 'plate2', x: px0, y: top0, w: px1 - px0, h: y - top0, z: 1 });
@@ -1264,10 +1269,9 @@ function planTotals(env) {
 /* ---------- 바람 지수: other channels by name only ---------- */
 function planOthers(env) {
   const { S, M, L } = env;
-  const o = S.others;
-  const named = (o.top ?? []).filter((x) => x.ch);
-  const q = L('others');
-  if (!named.length && !q) return null;
+  const o = S.others ?? null;
+  const named = (o?.top ?? []).filter((x) => x.ch);
+  const q = o ? L('others') : null;
   const els = [];
   const x0 = 72;
   const x1 = 928;
@@ -1292,16 +1296,16 @@ function planOthers(env) {
     els.push({ t: 'rule', x1: x0, y1: y, x2: x1, y2: y, c: 'rule', w: 1, z: 4 });
   }
   y += 24;
-  if (o.ratio != null) {
-    const s = `리센느 1번 볼 때 딴 영상 ${dec(o.ratio)}번`;
+  if (o?.ratio != null) {
+    const s = o.ratio >= 0.1 || o.ratio === 0 ? `리센느 1번 볼 때 딴 영상 ${dec(o.ratio)}번` : `리센느 ${N(1 / o.ratio)}번 볼 때 딴 영상 1번`;
     els.push({ t: 'text', s, x: x0, y: y + baseline('sr', 38, 56), f: font('sr', 400, 38), c: 'ink2', z: 5 });
     y += 56 + 8;
   }
-  if (q) {
-    const f = font('sn', 800, 40);
-    for (const l of wrapBalanced(M, f, q, x1 - x0, 3, -1.2)) { els.push({ t: 'text', s: l, x: x0, y: y + baseline('sn', 40, 56), f, c: 'q', ls: -1.2, z: 5 }); y += 56; }
-  }
-  return { key: 'others', height: y + 40, els, meta: {} };
+  // nothing to name: the other videos have no channel name in the record, or there are no other videos at all
+  const line = q ?? (o?.total ? `딴 영상 ${N(o.total)}개는 채널 이름이 기록에 없음 ㅋㅋ 증거 불충분` : '딴 채널 기록 0 리센느 외길 인증');
+  const f = font('sn', 800, 40);
+  for (const l of wrapBalanced(M, f, line, x1 - x0, 3, -1.2)) { els.push({ t: 'text', s: l, x: x0, y: y + baseline('sn', 40, 56), f, c: 'q', ls: -1.2, z: 5 }); y += 56; }
+  return { key: 'others', height: y + 40, els, meta: { fallback: !q } };
 }
 
 /* ---------- 칭호 + 입덕 기수 ---------- */

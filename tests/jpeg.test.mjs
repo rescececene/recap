@@ -81,6 +81,44 @@ test('composeJpeg: height = sum, sections drawn at correct offsets', async () =>
   assert.deepEqual(drawn.length, log.translates.length);
 });
 
+test('composeJpeg: prepare before the first strip of a section, release after its last, at most the crossing ones live', async () => {
+  const log = { translates: [] };
+  const ev = [];
+  let live = 0;
+  let maxLive = 0;
+  const mk = (name, height) => ({
+    height,
+    async prepare() { await new Promise((r) => setTimeout(r, 1)); live++; maxLive = Math.max(maxLive, live); ev.push(`prep ${name}`); },
+    release() { live--; ev.push(`rel ${name}`); },
+    draw() { ev.push(`draw ${name}`); },
+  });
+  // strips (256): [0,256) [256,512) [512,768) [768,1024) [1024,1101). a[0,300) b[300,800) c[800,1101)
+  const secs = [mk('a', 300), mk('b', 500), mk('c', 301)];
+  const r = await composeJpeg(secs, { width: 64, stripHeight: 256, makeCanvas: fakeCanvas(log) });
+  assert.equal(r.height, 1101);
+  assert.deepEqual(ev, [
+    'prep a', 'draw a',
+    'prep b', 'draw a', 'draw b', 'rel a',
+    'draw b',
+    'prep c', 'draw b', 'draw c', 'rel b',
+    'draw c', 'rel c',
+  ]);
+  assert.equal(live, 0);
+  assert.equal(maxLive, 2);
+  // a retry at a lower quality prepares again; every prepare is released
+  const ev2 = [];
+  const noisy = () => (w, h) => ({ ctx: { fillRect() {}, save() {}, restore() {}, translate() {}, getImageData(x, y, ww, rows) { return { data: noise(ww, rows), width: ww, height: rows }; } } });
+  const one = { height: 100, async prepare() { ev2.push('prep'); }, release() { ev2.push('rel'); }, draw() {} };
+  const r2 = await composeJpeg([one], { width: 100, maxBytes: 10, qualities: [90, 50], makeCanvas: noisy() });
+  assert.equal(r2.quality, 50);
+  assert.deepEqual(ev2, ['prep', 'rel', 'prep', 'rel']);
+  // a throwing draw still releases what was prepared
+  const ev3 = [];
+  const bad = { height: 100, async prepare() { ev3.push('prep'); }, release() { ev3.push('rel'); }, draw() { throw new Error('boom'); } };
+  await assert.rejects(composeJpeg([bad], { width: 64, makeCanvas: fakeCanvas({ translates: [] }) }));
+  assert.deepEqual(ev3, ['prep', 'rel']);
+});
+
 test('composeJpeg: maxBytes 2000 -> quality 55, overLimit true', async () => {
   const mk = () => (w, h) => ({
     ctx: {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildSections } from '../src/render/sections.js';
 import { createAssets } from '../src/render/assets.js';
-import { DEFAULT_PLACES } from '../src/render/layout.js';
+import { DEFAULT_PLACES, VENUES } from '../src/render/layout.js';
 import { wrapText } from '../src/render/draw.js';
 import { seedOf, lineFor, thatDayLine } from '../src/lines.js';
 import { loadCatalog } from '../src/catalog.js';
@@ -28,11 +28,11 @@ function measure(font, text) {
   return w;
 }
 
-function mockCtx() {
+function mockCtx({ transform = null, canvasHeight = null } = {}) {
   const calls = [];
   const texts = [];
   const images = [];
-  const state = { font: '10px sans-serif', fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, globalAlpha: 1, canvas: null };
+  const state = { font: '10px sans-serif', fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, globalAlpha: 1, canvas: canvasHeight ? { height: canvasHeight } : null };
   const methods = {
     measureText: (t) => ({ width: measure(state.font, t) }),
     fillText: (t, x, y) => { texts.push({ op: 'fill', t: String(t), font: state.font, x, y }); calls.push(['fillText', String(t), state.font, +x.toFixed(2), +y.toFixed(2)]); },
@@ -42,7 +42,7 @@ function mockCtx() {
       images.push({ img, a });
       calls.push(['drawImage', img.id ?? '?', ...a.map((v) => +Number(v).toFixed(2))]);
     },
-    getTransform: () => null,
+    getTransform: () => transform,
   };
   const ctx = new Proxy(state, {
     get(t, k) {
@@ -67,7 +67,7 @@ function makeAssets({ photos = true, maps = false, noFeature = [] } = {}) {
   const places = DEFAULT_PLACES.map((p) => ({ ...p, img: maps ? img(`map:${p.key}`, p.w, p.h) : null }));
   const sprites = photos ? catalogJson.sprite.files.map((f, i) => img(`sprite:${i}`, 2560, 1440)) : [];
   const cat = { ...catalogJson, nofeat: [...(catalogJson.nofeat ?? []), ...noFeature] };
-  return createAssets({ catalog: cat, story, places, realMaps: maps, sprites, big, storyThumbs, measure });
+  return createAssets({ catalog: cat, story, places, sprites, big, storyThumbs, measure });
 }
 
 /* ---------- helpers ---------- */
@@ -180,13 +180,111 @@ test('gags only when their data exists', () => {
   for (const g of ['ring', 'tunnel', 'jam', 'night']) assert.ok(!little.includes(g), `little has no ${g}`);
 });
 
-test('hideOthers removes the 바람 지수 block', () => {
+test('the 바람 지수 block is always there (fallback line without channels); hideOthers still removes it', () => {
   const keys = (s, o) => build(s, A, o).map((x) => x.key);
   assert.ok(keys(fullStats(story), { hideOthers: false }).includes('others'));
   assert.ok(!keys(fullStats(story), { hideOthers: true }).includes('others'));
-  assert.ok(!keys(fullStats(story, { others: null }), {}).includes('others'));
+  for (const others of [null, { top: [{ ch: null, chId: 'UCx', count: 5 }], total: 5, ratio: 0.002 }]) {
+    const sec = build(fullStats(story, { others }), A).find((x) => x.key === 'others');
+    assert.ok(sec, 'block shown');
+    assert.equal(sec.meta.fallback, true);
+    const t = joined(drawAll([sec]));
+    assert.ok(t.includes('리센느말고본채널') || t.includes('리센느 말고 본 채널'));
+    assert.ok(others ? t.includes('기록에 없음') && t.includes('리센느 500번 볼 때') : t.includes('딴 채널 기록 0'), t);
+    for (const b of ['—', '탈덕', '여정', '특별한']) assert.ok(!t.includes(b));
+  }
   const texts = allTexts(drawAll(build(fullStats(story), A, { hideOthers: true }))).map((x) => x.t).join('\n');
   assert.doesNotMatch(texts, /고양이 채널/);
+});
+
+test('every place label date has a story marker on that date (VENUES cannot drift from data/story.json)', () => {
+  const dates = new Set(story.map((m) => m.date));
+  for (const [key, v] of Object.entries(VENUES)) assert.ok(dates.has(v.date), `${key} ${v.date}`);
+});
+
+test('no 바로 anywhere in the drawn copy without proof', () => {
+  for (const s of [fullStats(story), y2026Stats(story), littleStats(story)]) {
+    for (const t of allTexts(drawAll(build(s, A))).map((x) => x.t)) assert.ok(!t.includes('바로'), t);
+  }
+});
+
+test('red notes stay inside the image: wrapped or cut before x 960', () => {
+  const long = fullStats(story, { fastest: { best: { id: 'DbOcwO0cdqg', title: 'x', lagMin: 2 }, within1h: 8 } });
+  for (const s of [long, y2026Stats(story)]) {
+    for (const sec of build(s, A)) {
+      const m = mockCtx();
+      sec.draw(m.ctx);
+      for (const x of m.texts.filter((tx) => /\bSn\b/.test(tx.font) && pxOf(tx.font) === 38)) {
+        assert.ok(x.x + measure(x.font, x.t) <= 962, `${sec.key}: "${x.t}" ends at ${x.x + measure(x.font, x.t)}`);
+      }
+    }
+  }
+});
+
+test('culling: a strip transform draws only what crosses the strip', () => {
+  const sec = build(fullStats(story), makeAssets({ maps: true })).find((x) => x.key === 'panel:gocheok');
+  const full = mockCtx();
+  sec.draw(full.ctx);
+  const strip = mockCtx({ transform: { f: -3000, d: 1 }, canvasHeight: 1024 });
+  sec.draw(strip.ctx);
+  assert.ok(strip.calls.length < full.calls.length * 0.6, `${strip.calls.length} vs ${full.calls.length}`);
+  assert.ok(strip.texts.length < full.texts.length / 3, `texts ${strip.texts.length} vs ${full.texts.length}`);
+  // (texts drawn inside their own translate/rotate, like the red notes, sit near local y 0: skipped here)
+  for (const x of strip.texts.filter((tx) => Math.abs(tx.y) > 60)) assert.ok(x.y > 3000 - 200 && x.y < 3000 + 1024 + 200, `${x.t} at ${x.y}`);
+  const map = strip.images.find((x) => x.img.id === 'map:gocheok');
+  assert.ok(map, 'map rows of the strip');
+  for (const v of map.a) assert.ok(Number.isInteger(v), `map rect ${map.a}`);
+});
+
+test('lazy assets: panels decode in prepare, free in release; compose keeps at most the crossing ones', async () => {
+  const closed = [];
+  const made = [];
+  const prev = globalThis.createImageBitmap;
+  globalThis.createImageBitmap = async (blob, sx, sy, sw, sh) => {
+    const bm = { id: blob.name + (sw ? `@${sx},${sy}` : ''), width: sw ?? blob.w, height: sh ?? blob.h, close() { closed.push(this.id); } };
+    made.push(bm.id);
+    return bm;
+  };
+  try {
+    const blob = (name, w, h) => ({ name, w, h, size: 1 });
+    const places = DEFAULT_PLACES.map((p) => ({ ...p, img: `maps/${p.key}.jpg` }));
+    const blobs = {
+      maps: new Map(places.map((p) => [p.key, blob(`map:${p.key}`, p.w, p.h)])),
+      sprites: catalogJson.sprite.files.map((f, i) => blob(`sprite:${i}`, 2560, 1440)),
+      big: new Map(catalogJson.videos.filter((v) => v.b).map((v) => [v.id, blob(`big:${v.id}`, 640, 360)])),
+      story: new Map(),
+    };
+    const L = createAssets({ catalog: catalogJson, story, places, blobs, measure });
+    assert.ok(L.places.every((p) => p.real));
+    const secs = build(littleStats(story), L);
+    const panel = secs.find((x) => x.key.startsWith('panel:'));
+    assert.equal(typeof panel.prepare, 'function');
+    assert.equal(L.image('map:gocheok'), null, 'nothing decoded before prepare');
+    await panel.prepare();
+    assert.ok(L.image('map:gocheok'), 'decoded');
+    const m = mockCtx();
+    panel.draw(m.ctx);
+    assert.ok(m.images.some((x) => x.img.id === 'map:gocheok'));
+    panel.release();
+    assert.equal(L.image('map:gocheok'), null);
+    assert.ok(closed.includes('map:gocheok'), 'bitmap closed');
+    assert.equal(L.decodedCount(), 0);
+    // through the real composer (fake canvas): everything prepared is released again
+    const { composeJpeg } = await import('../src/render/compose.js');
+    let maxMaps = 0;
+    const mapsLive = () => L.places.filter((p) => L.image(`map:${p.key}`)).length;
+    const wrapped = build(fullStats(story), L).map((x) => (x.prepare ? { ...x, prepare: async () => { await x.prepare(); maxMaps = Math.max(maxMaps, mapsLive()); } } : x));
+    const fake = () => {
+      const c = mockCtx();
+      return { ctx: new Proxy(c.ctx, { get: (t, k) => (k === 'getImageData' ? (x, y, w, rows) => ({ data: new Uint8ClampedArray(w * rows * 4) }) : t[k]) }) };
+    };
+    const r = await composeJpeg(wrapped, { width: 1000, stripHeight: 4096, makeCanvas: fake });
+    assert.ok(r.height > 20000);
+    assert.equal(L.decodedCount(), 0, 'all freed');
+    assert.ok(maxMaps >= 1 && maxMaps <= 2, `map panels decoded at once: ${maxMaps}`);
+  } finally {
+    globalThis.createImageBitmap = prev;
+  }
 });
 
 test('the 바람 지수 block shows channel names only', () => {

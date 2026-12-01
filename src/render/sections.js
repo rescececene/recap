@@ -26,19 +26,24 @@ const pxOfFont = (f) => Number(/(\d+(?:\.\d+)?)px/.exec(f)?.[1] ?? 34);
 /**
  * The recap image as strips-ready sections. opts: {seed (default seedOf(stats)), hideOthers, today (ms, optional)}.
  * Same stats + seed + assets -> same sections and the same drawing.
+ * Sections that draw images (map panels, photos) carry prepare()/release(): composeJpeg decodes their images just
+ * before their first strip and frees them after their last one.
  */
 export function buildSections(stats, assets, opts = {}) {
   const seed = opts.seed ?? seedOf(stats);
   const plans = planRecap(stats, assets, { ...opts, seed });
-  return plans.map((p) => ({
-    key: p.key,
-    height: p.height,
-    meta: p.meta ?? {},
-    draw: (ctx) => drawPlan(ctx, p),
-  }));
+  return plans.map((p) => {
+    const sec = { key: p.key, height: p.height, meta: p.meta ?? {}, draw: (ctx) => drawPlan(ctx, p, assets) };
+    const keys = p.keys ?? [];
+    if (keys.length && typeof assets.acquire === 'function') {
+      sec.prepare = () => assets.acquire(keys);
+      sec.release = () => assets.release(keys);
+    }
+    return sec;
+  });
 }
 
-function drawPlan(ctx, p) {
+function drawPlan(ctx, p, A) {
   const [v0, v1] = visibleRange(ctx, p.height);
   ctx.save();
   // nothing a section draws (road ends, hand rings) may spill into its neighbours
@@ -46,41 +51,49 @@ function drawPlan(ctx, p) {
   ctx.rect(0, 0, W, p.height);
   ctx.clip();
   fillRect(ctx, 0, Math.max(0, v0), W, Math.min(p.height, v1) - Math.max(0, v0), C.paper);
-  if (p.panel) drawPanelBase(ctx, p, v0, v1);
+  if (p.panel) drawPanelBase(ctx, p, v0, v1, A);
   const els = p.els.map((e, i) => ({ e, i })).sort((a, b) => (a.e.z ?? 5) - (b.e.z ?? 5) || a.i - b.i);
   let routeDone = !p.panel;
   for (const { e } of els) {
-    if (!routeDone && (e.z ?? 5) >= 2) { drawRoute(ctx, p.panel, p.height); routeDone = true; }
+    if (!routeDone && (e.z ?? 5) >= 2) { drawRoute(ctx, p.panel, v0, v1); routeDone = true; }
     const ext = extentOf(e);
     if (ext && (ext[1] < v0 || ext[0] > v1)) continue;
-    drawEl(ctx, e);
+    drawEl(ctx, e, A);
   }
-  if (!routeDone) drawRoute(ctx, p.panel, p.height);
-  if (p.panel) drawPanelTop(ctx, p);
+  if (!routeDone) drawRoute(ctx, p.panel, v0, v1);
+  if (p.panel) drawPanelTop(ctx, p, v0, v1);
   ctx.restore();
 }
 
 /* ---------- panels: map, night and tunnel overlays, road ---------- */
-function drawPanelBase(ctx, p, v0, v1) {
+function drawPanelBase(ctx, p, v0, v1, A) {
   const P = p.panel;
   const H = p.height;
   const y0 = Math.max(0, v0);
   const y1 = Math.min(H, v1);
   fillRect(ctx, 0, y0, W, y1 - y0, C.mapbg);
-  if (P.img) {
+  const map = P.imgKey ? A.image(P.imgKey) : null;
+  if (map) {
+    // whole source rows only, so neighbouring strips meet without seams when the map is zoomed
     const s = P.scale ?? 1;
-    const sy0 = Math.max(0, (P.cropTop + y0) / s);
-    const sy1 = Math.min(P.h, (P.cropTop + y1) / s);
-    if (sy1 > sy0) ctx.drawImage(P.img, 0, sy0, P.w, sy1 - sy0, P.ox ?? 0, sy0 * s - P.cropTop, P.w * s, (sy1 - sy0) * s);
+    const sy0 = Math.max(0, Math.floor((P.cropTop + y0) / s));
+    const sy1 = Math.min(P.h, Math.ceil((P.cropTop + y1) / s));
+    if (sy1 > sy0) {
+      const dy0 = Math.round(sy0 * s - P.cropTop);
+      const dy1 = Math.round(sy1 * s - P.cropTop);
+      const dx0 = Math.round(P.ox ?? 0);
+      const dx1 = Math.round((P.ox ?? 0) + P.w * s);
+      ctx.drawImage(map.img, map.sx, map.sy + sy0, map.sw, sy1 - sy0, dx0, dy0, dx1 - dx0, dy1 - dy0);
+    }
   }
   for (const s of P.spans) {
     const a = Math.max(y0, s.y0);
     const b = Math.min(y1, s.y1);
     if (b <= a) continue;
-    if (s.type === 'night') nightOverlay(ctx, a, b - a, !!P.img);
-    if (s.type === 'tunnel') fillRect(ctx, 0, a, W, b - a, C.tun, P.img ? 0.86 : 1);
+    if (s.type === 'night') nightOverlay(ctx, a, b - a, !!map);
+    if (s.type === 'tunnel') fillRect(ctx, 0, a, W, b - a, C.tun, map ? 0.86 : 1);
   }
-  for (const s of P.spans) if (s.type === 'tunnel') drawTunnelMarks(ctx, s, P);
+  for (const s of P.spans) if (s.type === 'tunnel' && s.y1 >= y0 - 130 && s.y0 <= y1 + 130) drawTunnelMarks(ctx, s, P);
 }
 
 /** Day map -> night map: invert, drop the colour, tint blue-grey, darken. */
@@ -158,14 +171,20 @@ const ROAD = {
 };
 const PRIORITY = ['tunnel', 'future', 'unwalked', 'night'];
 
-function drawRoute(ctx, P, H) {
+function drawRoute(ctx, P, v0, v1) {
+  // only the stretch of road near the strip (plus one point beyond each end, so the curve is the same)
+  let i0 = 0;
+  let i1 = P.route.length - 1;
+  while (i0 < i1 && P.route[i0 + 1][1] < v0 - 60) i0++;
+  while (i1 > i0 && P.route[i1 - 1][1] > v1 + 60) i1--;
+  const pts = P.route.slice(Math.max(0, i0 - 1), Math.min(P.route.length, i1 + 2));
   const cuts = [-1e5, 1e5];
   for (const s of P.spans) cuts.push(s.y0, s.y1);
   const ys = [...new Set(cuts)].sort((a, b) => a - b);
   for (let i = 1; i < ys.length; i++) {
     const a = ys[i - 1];
     const b = ys[i];
-    if (b <= a || b < -200 || a > H + 200) continue;
+    if (b <= a || b < v0 - 30 || a > v1 + 30) continue;
     const mid = (a + b) / 2;
     const type = PRIORITY.find((t) => P.spans.some((s) => s.type === t && mid >= s.y0 && mid <= s.y1)) ?? 'walk';
     ctx.save();
@@ -178,29 +197,30 @@ function drawRoute(ctx, P, H) {
       for (const h of P.holes) { ctx.moveTo(h.cx + h.r, h.cy); ctx.arc(h.cx, h.cy, h.r, 0, Math.PI * 2); }
       ctx.clip('evenodd');
     }
-    strokeRoute(ctx, P.route, ROAD[type]);
+    strokeRoute(ctx, pts, ROAD[type]);
     ctx.restore();
   }
 }
 
-function drawPanelTop(ctx, p) {
+function drawPanelTop(ctx, p, v0, v1) {
   const P = p.panel;
   const H = p.height;
   const dark = P.topTheme !== 'day';
   const f = font('sr', 700, 36);
-  ctx.font = f;
   const m = (ff, t) => { ctx.font = ff; return ctx.measureText(t).width; };
-  const w = textWidth(m, f, P.name, 4);
-  fillRect(ctx, 24, 24, w + 44, 60, dark ? C.night : C.ink);
-  text(ctx, P.name, 46, 24 + baseline('sr', 36, 52) + 2, { font: f, color: dark ? C.tun : C.paper, ls: 4 });
-  if (P.real) {
+  if (v0 < 140) {
+    const w = textWidth(m, f, P.name, 4);
+    fillRect(ctx, 24, 24, w + 44, 60, dark ? C.night : C.ink);
+    text(ctx, P.name, 46, 24 + baseline('sr', 36, 52) + 2, { font: f, color: dark ? C.tun : C.paper, ls: 4 });
+  }
+  if (P.real && v1 > H - 80) {
     const fa = font('sr', 400, 19);
     const wa = m(fa, ATTRIBUTION);
     const darkB = P.bottomTheme !== 'day';
     fillRect(ctx, W - 14 - wa - 18, H - 40 - 22, wa + 18, 32, darkB ? 'rgba(16,23,22,0.8)' : 'rgba(242,239,231,0.86)');
     text(ctx, ATTRIBUTION, W - 14 - 9, H - 40, { font: fa, color: darkB ? C.nightSub : C.ink2, align: 'right' });
   }
-  if (P.example) exampleStamp(ctx, 880, 92);
+  if (P.example && v0 < 160) exampleStamp(ctx, 880, 92);
   ctx.save();
   ctx.strokeStyle = C.ink;
   ctx.lineWidth = 2;
@@ -256,7 +276,7 @@ function runsDraw(ctx, e, th, halo) {
   }
 }
 
-function drawEl(ctx, e) {
+function drawEl(ctx, e, A) {
   const th = e.th ?? 'day';
   switch (e.t) {
     case 'plate': plate(ctx, e.x, e.y, e.w, e.h, col(e.c ?? 'plate', th), 0.8); break;
@@ -271,7 +291,7 @@ function drawEl(ctx, e) {
       line(ctx, e.x0, e.y1, e.x1, e.y1, col('bandLine', th), 2);
       break;
     }
-    case 'photo': drawPhoto(ctx, e); break;
+    case 'photo': drawPhoto(ctx, e, A.image(e.key)); break;
     case 'disk': {
       ctx.save();
       circle(ctx, e.cx, e.cy, e.r);
@@ -395,8 +415,7 @@ function drawEl(ctx, e) {
   }
 }
 
-function drawPhoto(ctx, e) {
-  const { ph } = e;
+function drawPhoto(ctx, e, ph) {
   ctx.save();
   ctx.fillStyle = 'rgba(30,58,51,0.14)';
   ctx.fillRect(e.x, e.y + 12, e.w, e.h);
@@ -404,10 +423,15 @@ function drawPhoto(ctx, e) {
   ctx.fillRect(e.x, e.y, e.w, e.h);
   const iw = e.w - 20;
   const ih = e.h - 20;
-  const s = Math.max(iw / ph.sw, ih / ph.sh);
-  const sw = iw / s;
-  const sh = ih / s;
-  ctx.drawImage(ph.img, ph.sx + (ph.sw - sw) / 2, ph.sy + (ph.sh - sh) / 2, sw, sh, e.x + 10, e.y + 10, iw, ih);
+  if (ph && ph.sw > 0 && ph.sh > 0) {
+    const s = Math.max(iw / ph.sw, ih / ph.sh);
+    const sw = iw / s;
+    const sh = ih / s;
+    ctx.drawImage(ph.img, ph.sx + (ph.sw - sw) / 2, ph.sy + (ph.sh - sh) / 2, sw, sh, e.x + 10, e.y + 10, iw, ih);
+  } else {
+    ctx.fillStyle = C.mapbg; // picture not decoded: a quiet paper box, never a broken image
+    ctx.fillRect(e.x + 10, e.y + 10, iw, ih);
+  }
   ctx.restore();
   const cx = e.x + 22;
   const cy = e.y + e.h - 28;
