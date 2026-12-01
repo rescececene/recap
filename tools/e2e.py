@@ -88,6 +88,24 @@ def jpeg_dims(pg):
     return pg.evaluate(f'({JPEG_H})({SHOW})')
 
 
+MAX_PART = 16000  # DC re-encodes to WebP (max side 16,383); taller parts get shrunk
+PARTS_DIMS = """async () => {
+  const out = [];
+  for (const b of window.__recap.lastParts) {
+    const kind = b[0] === 0x89 && b[1] === 0x50 ? 'png' : (b[0] === 0xFF && b[1] === 0xD8 ? 'jpeg' : '?');
+    const bm = await createImageBitmap(new Blob([b]));
+    out.push([kind, bm.width, bm.height, b.length]);
+    if (bm.close) bm.close();
+  }
+  return out;
+}"""
+
+
+def parts_dims(pg):
+    """[(kind, width, height, bytes)] for every saved part, decoded by the browser itself."""
+    return [tuple(x) for x in pg.evaluate(PARTS_DIMS)]
+
+
 # ---- checks: each takes (browser, base, fx, name) and raises AssertionError on failure -------------------
 def c1_intro(br, base, fx, eng):
     c = Ctx(br, base)
@@ -108,9 +126,10 @@ def c2_image(br, base, fx, eng):
         c.open(); pg = c.result(fx['ok'])
         w = pg.evaluate('document.getElementById("out").naturalWidth')
         assert w == 1000, f'img natural width {w}'
-        n = pg.evaluate(f'{SHOW}.length')
-        assert 0 < n <= MAX_BYTES, f'bytes {n}'
-        assert pg.evaluate(f'{SHOW}[0] === 0xFF && {SHOW}[1] === 0xD8'), 'not a JPEG'
+        for kind, pw, ph, n in parts_dims(pg):
+            assert kind == 'png', f'part is {kind}, expected png'
+            assert pw == 1000 and 0 < ph <= MAX_PART, f'part {pw}x{ph}'
+            assert 0 < n <= MAX_BYTES, f'bytes {n}'
         assert not c.errors, c.errors
     finally:
         c.close()
@@ -252,12 +271,14 @@ def c7_tall(br, base, fx, eng):
         pg.click('#go-example')
         pg.wait_for_selector('#s-result:not([hidden])', timeout=120000)
         pg.wait_for_function('document.getElementById("out").complete && document.getElementById("out").naturalWidth > 0', timeout=120000)
-        h, w = jpeg_dims(pg)
-        nh = pg.evaluate('document.getElementById("out").decode().then(() => document.getElementById("out").naturalHeight)')
-        assert w == 1000, f'jpeg width {w}'
-        assert h >= 18000, f'jpeg height {h} < 18000'
-        assert nh == h, f'decoded height {nh} != jpeg height {h}'
-        assert pg.evaluate(f'{SHOW}.length') <= MAX_BYTES
+        dims = parts_dims(pg)  # decodes every part in the page
+        assert len(dims) >= 2, f'expected the tall image in parts, got {len(dims)}'
+        total = sum(ph for _, _, ph, _ in dims)
+        assert total >= 18000, f'total height {total} < 18000'
+        for kind, pw, ph, n in dims:
+            assert pw == 1000, f'part width {pw}'
+            assert ph <= MAX_PART, f'part height {ph} > {MAX_PART} (DC would shrink it)'
+            assert n <= MAX_BYTES, f'part bytes {n}'
     finally:
         c.close()
 
@@ -285,7 +306,7 @@ def c9_download(br, base, fx, eng):
         with pg.expect_download() as d:
             pg.click('#save')
         name = d.value.suggested_filename
-        assert re.match(r'^리센느결산_\d{4}\.jpg$', name), f'filename {name!r}'
+        assert re.match(r'^리센느결산_\d{4}(_\d+)?\.(png|jpg)$', name), f'filename {name!r}'
     finally:
         c.close()
 

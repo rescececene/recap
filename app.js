@@ -1,10 +1,10 @@
 // Page controller: screens, worker, drawing, save/share, 도장깨기.
-import { loadCatalog } from './src/catalog.js?v=20261202e';
-import { composeJpeg } from './src/render/compose.js?v=20261202e';
-import { loadAssets } from './src/render/assets.js?v=20261202e';
-import { buildSections } from './src/render/sections.js?v=20261202e';
+import { loadCatalog } from './src/catalog.js?v=20261202f';
+import { composeImages } from './src/render/compose.js?v=20261202f';
+import { loadAssets } from './src/render/assets.js?v=20261202f';
+import { buildSections } from './src/render/sections.js?v=20261202f';
 
-const VERSION = '20261202e';
+const VERSION = '20261202f';
 const $ = (id) => document.getElementById(id);
 const ERR = {
   NOT_TAKEOUT: '유튜브 기록 파일이 아니에요. 테이크아웃에서 받은 zip을 그대로 넣어 주세요.',
@@ -17,7 +17,7 @@ const ERR = {
 const S = {
   catJson: null, cat: null, events: [], eras: [], story: [], assets: null,
   stats: { all: null, y2026: null }, period: '2026', example: false,
-  cache: new Map(), url: null, bytes: null, renderId: 0, todoShown: 0, todoStats: null, todoKey: null, maxFrac: 0, busy: false, shown: { period: '2026' },
+  cache: new Map(), url: null, urls: [], parts: [], bytes: null, renderId: 0, todoShown: 0, todoStats: null, todoKey: null, maxFrac: 0, busy: false, shown: { period: '2026' },
 };
 window.__recap = { lastStats: null, lastBytes: null, ready: null };
 
@@ -97,7 +97,7 @@ window.__recap.ready.catch(() => {});
 // ---- file -> worker
 function spareWorker() {
   try {
-    const w = new Worker('./src/worker.js?v=20261202e', { type: 'module' });
+    const w = new Worker('./src/worker.js?v=20261202f', { type: 'module' });
     w.onerror = () => { if (S.spare === w) S.spare = null; w.terminate(); };
     w.onmessage = (e) => { if (e.data?.type === 'ready' && S.spare === w) window.__recap.workerReady = true; };
     S.spare = w;
@@ -116,7 +116,7 @@ function takeWorker() {
   S.spare = null;
   window.__recap.workerReady = false;
   if (w) { w.onerror = null; return w; }
-  return new Worker('./src/worker.js?v=20261202e', { type: 'module' });
+  return new Worker('./src/worker.js?v=20261202f', { type: 'module' });
 }
 const fileErr = (code) => { const e = $('file-err'); e.textContent = ERR[code] ?? ERR.OTHER; e.hidden = false; };
 $('file-in').addEventListener('change', async (ev) => {
@@ -189,20 +189,29 @@ async function render(initial) {
     if (!res) {
       if (!initial) { setBusy(true); $('busy-t').textContent = '그리는 중'; }
       const sections = buildSections(st, S.assets, { seed: seedOf(st), hideOthers: false });
-      res = await composeJpeg(sections, {
+      res = await composeImages(sections, {
         onProgress: ({ done, total, attempt }) => {
           const f = done / total;
-          if (initial) progress(0.5 + 0.5 * f, attempt ? '크기를 줄여 다시 그리고 있어요' : '그림을 그리고 있어요');
+          if (initial) progress(0.5 + 0.5 * f, attempt ? '크기를 맞춰 다시 그리고 있어요' : '그림을 그리고 있어요');
           else $('busy-t').textContent = `그리는 중 ${Math.round(f * 100)}%`;
         },
       });
       S.cache.set(key, res);
     }
     if (id !== S.renderId) return;
-    S.bytes = res.bytes; window.__recap.lastBytes = res.bytes; window.__recap.lastStats = st;
-    if (S.url) URL.revokeObjectURL(S.url);
-    S.url = URL.createObjectURL(new Blob([res.bytes], { type: 'image/jpeg' }));
+    const parts = res.parts;
+    S.parts = parts; S.bytes = parts[0].bytes;
+    window.__recap.lastParts = parts.map((p) => p.bytes); window.__recap.lastBytes = parts[0].bytes; window.__recap.lastStats = st;
+    for (const u of S.urls) URL.revokeObjectURL(u);
+    S.urls = parts.map((p) => URL.createObjectURL(new Blob([p.bytes], { type: p.mime })));
+    S.url = S.urls[0];
     $('out').src = S.url;
+    const more = $('more');
+    more.replaceChildren(...S.urls.slice(1).map((u, i) => { const im = new Image(); im.alt = `결산 그림 ${i + 2}`; im.src = u; return im; }));
+    $('expand').querySelector('span').textContent = `긴 그림 ${parts.length}장`;
+    $('hint').textContent = parts.length > 1
+      ? `저장이 안 되면 그림을 하나씩 길게 눌러 저장하세요. 갤에 글 쓸 때 ${parts.length}장을 1번부터 순서대로 올리면 돼요. 디시는 세로 1만 6천 픽셀이 넘는 그림을 줄여 버려서 나눠 두었어요.`
+      : '저장이 안 되면 그림을 길게 눌러 저장하세요. 갤에 글 쓸 때 이 그림 한 장만 올리면 돼요.';
     $('over').hidden = !res.overLimit;
     setBusy(false);
     S.shown = { period: S.period };
@@ -212,7 +221,7 @@ async function render(initial) {
     $('imgbox').classList.remove('open');
     const tk = `${S.example}|${S.period}`;
     if (S.todoKey !== tk) { S.todoKey = tk; renderTodo(st); }
-    const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([res.bytes], 'a.jpg', { type: 'image/jpeg' })] }));
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: files() }));
     $('share').hidden = !canShare;
     if ($('s-result').hidden) show('result', true), window.scrollTo(0, 0);
   } catch (err) {
@@ -232,8 +241,9 @@ function lead(st) {
 
 function resetResult() {
   S.renderId++;
-  if (S.url) URL.revokeObjectURL(S.url);
-  S.url = null; S.bytes = null; S.cache.clear(); S.todoKey = null; setBusy(false); $('out').removeAttribute('src');
+  for (const u of S.urls) URL.revokeObjectURL(u);
+  S.urls = []; S.parts = []; S.url = null; S.bytes = null; S.cache.clear(); S.todoKey = null; setBusy(false);
+  $('out').removeAttribute('src'); $('more').replaceChildren();
 }
 
 function syncToggle() {
@@ -245,16 +255,23 @@ document.querySelectorAll('.toggle button').forEach((b) => b.addEventListener('c
 }));
 
 // ---- save / share
-const fname = () => { const d = new Date(); return `리센느결산_${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.jpg`; };
-function save() {
-  if (!S.url) return;
-  const a = document.createElement('a');
-  a.href = S.url; a.download = fname(); document.body.append(a); a.click(); a.remove();
+const fname = (i, n, ext) => {
+  const d = new Date();
+  return `리센느결산_${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}${n > 1 ? `_${i + 1}` : ''}.${ext}`;
+};
+const files = () => S.parts.map((p, i) => new File([p.bytes], fname(i, S.parts.length, p.ext), { type: p.mime }));
+async function save() {
+  if (!S.urls.length) return;
+  for (let i = 0; i < S.urls.length; i++) {
+    const a = document.createElement('a');
+    a.href = S.urls[i]; a.download = fname(i, S.urls.length, S.parts[i].ext); document.body.append(a); a.click(); a.remove();
+    if (i < S.urls.length - 1) await new Promise((r) => setTimeout(r, 700)); // browsers drop rapid back-to-back downloads
+  }
 }
 $('save').onclick = save;
 $('share').onclick = async () => {
-  if (!S.bytes) return;
-  try { await navigator.share({ files: [new File([S.bytes], fname(), { type: 'image/jpeg' })], title: "'26년 너튜브 결산(리센느편)" }); } catch (e) { if (e?.name !== 'AbortError') save(); }
+  if (!S.parts.length) return;
+  try { await navigator.share({ files: files(), title: "'26년 너튜브 결산(리센느편)" }); } catch (e) { if (e?.name !== 'AbortError') save(); }
 };
 
 // ---- 도장깨기
