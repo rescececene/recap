@@ -9,3 +9,6 @@ private/
 **/검색 기록*
 node_modules/
 __pycache__/
+
+# Claude Code 작업 폴더(워크트리)
+.claude/
