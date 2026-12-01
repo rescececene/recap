@@ -189,7 +189,7 @@ export function computeMore(ctx) {
     oc.set(key, e);
   }
   const others = otherTotal === 0 ? null : {
-    top: [...oc.values()].sort((a, b) => b.count - a.count || asc(a.ch ?? a.chId, b.ch ?? b.chId)).slice(0, 3),
+    top: [...oc.values()].sort((a, b) => b.count - a.count || asc(a.ch ?? a.chId, b.ch ?? b.chId) || asc(a.chId ?? '', b.chId ?? '')).slice(0, 3),
     total: otherTotal,
     ratio: R.length ? otherTotal / R.length : null,
   };

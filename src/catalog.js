@@ -11,9 +11,11 @@ export function loadCatalog(json) {
   }));
   const byId = new Map(videos.map((x) => [x.id, x]));
   const chans = json.chans ?? [];
+  const b = json.built;
+  const built = typeof b === "string" ? Date.parse(b) : b == null ? NaN : b * 1000;
   return {
     v: json.v,
-    built: json.built ? json.built * 1000 : null,
+    built: Number.isFinite(built) ? built : null,
     channelId: json.channelId,
     chans,
     channels: new Set(chans),

@@ -70,4 +70,7 @@ test('loadCatalog relViews (rel + relV parallel arrays)', () => {
   assert.equal(cat.relViews.size, 0);
   assert.equal(cat.built, 1764547200000);
   assert.equal(loadCatalog({}).built, null);
+  assert.equal(loadCatalog({ built: '2026-12-01T22:27:04+09:00' }).built, 1796131624000);
+  assert.equal(loadCatalog({ built: 'not a date' }).built, null);
+  assert.equal(loadCatalog({ built: NaN }).built, null);
 });

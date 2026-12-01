@@ -319,8 +319,8 @@ test('others: top 3 non-RESCENE channels, total, ratio; Music and missing channe
 
 test('lowest skips videos uploaded within 30 days before the catalog build', () => {
   const built = kst(2026, 11, 30);
-  const cat = mkCat({ built: sec(built), videos: [V('NEW', { views: 5, pub: built - 29 * 86400e3 }), V('OLD', { views: 50, pub: built - 31 * 86400e3 })], rel: ['REL1'], relV: [70] });
-  assert.equal(cat.built, sec(built) * 1000);
+  const cat = mkCat({ built: new Date(built).toISOString(), videos: [V('NEW', { views: 5, pub: built - 29 * 86400e3 }), V('OLD', { views: 50, pub: built - 31 * 86400e3 })], rel: ['REL1'], relV: [70] });
+  assert.equal(cat.built, built);
   const w = [r('NEW', kst(2026, 12, 1)), r('OLD', kst(2026, 12, 1, 1)), r('REL1', kst(2026, 12, 1, 2))];
   assert.equal(run(w, {}, cat).lowest.id, 'OLD');
   assert.equal(run([w[0], w[2]], {}, cat).lowest.id, 'REL1');
