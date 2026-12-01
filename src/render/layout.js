@@ -1,9 +1,9 @@
 // Where everything goes on the recap image (v4 'real map' design): which map panels, which labels and blocks,
 // and at what height. Pure and deterministic: Stats + Assets (measure, places, story, video lookups) + seed in,
 // a plan of positioned elements out (sections.js draws them). Nothing here reads the device clock.
-import { lineFor, thatDayLine, songKo, num, fnv1a } from '../lines.js?v=20261202c';
-import { chooseTitle } from '../title.js?v=20261202c';
-import { W, font, baseline, textWidth, wrapText, wrapBalanced, ellipsize, routeXAt } from './draw.js?v=20261202c';
+import { lineFor, thatDayLine, songKo, num, fnv1a } from '../lines.js?v=20261202d';
+import { chooseTitle } from '../title.js?v=20261202d';
+import { W, font, baseline, textWidth, wrapText, wrapBalanced, ellipsize, routeXAt } from './draw.js?v=20261202d';
 
 export const ATTRIBUTION = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
 export const DAY1000 = '2026-12-20';

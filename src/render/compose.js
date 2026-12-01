@@ -1,5 +1,5 @@
 // Draws sections strip by strip on one reusable canvas and streams pixels into JpegStreamEncoder.
-import { JpegStreamEncoder } from './jpeg.js?v=20261202c';
+import { JpegStreamEncoder } from './jpeg.js?v=20261202d';
 
 const defaultMakeCanvas = (w, h) => {
   const canvas = document.createElement('canvas');
