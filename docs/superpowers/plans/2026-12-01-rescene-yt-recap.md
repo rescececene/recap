@@ -283,6 +283,26 @@ Definitions (R = RESCENE YouTube watches in the period, Y = all non-Music watche
 - Anything shown by title or thumbnail (first, top3, fancam, dawn.latest, peak.release, fastest.best, yearVideo, and later 'lowest views') skips ids where `canFeature` is false; counts still include them.
 - Null for any card without data; never NaN.
 
+**More fields (spec 7-2, topics 18–34; added 12-01 22:4x).** `opts` gains `events?: {date, kind, title, id, confirmed}[]` (from `data/events.json`). `TakeoutData` really is `{watches, searches, skipped:{ad,removed,date,other}, items}` (Task 4). `loadCatalog` must also expose `cat.relViews: Map<id, number>` built from `rel` + `relV` (add it in `src/catalog.js` with a test). Fields (R = period RESCENE YouTube watches, KST everywhere, null when the data is missing):
+- `entryPath: 'short'|'stage'|'mv'|'fancam'|'live'|'content'|'other'|null` — kind of `first`: catalog `short` or `#shorts` in title → short; music-show name (list below) → stage; catalog `mv` → mv; `isFancam` → fancam; catalog `live` → live; other official (`official`) → content; else other.
+- `firstFancam: {t,id,title,member}|null` — earliest R with `isFancam` (whole record, both periods), featurable only.
+- `firstSearch: {t,q}|null` — earliest `isResceneQuery` search (whole record).
+- `hours: number[24]` (R by KST hour) and `peakHour: number|null`.
+- `weekday: {day: 0..6 /*0=일*/, label: '일'|'월'|…, count}|null` — most R.
+- `binge: {start, end, count, minutes}|null` — longest run of consecutive R with every gap ≤ 30 min (by count, ties → longer minutes, then most recent); only if count ≥ 3.
+- `hiatus: {days, from, to, back:{id,title}}|null` — longest gap between consecutive R dates after `first` (≥ 7 days), `back` = the watch that ended it (featurable, else the next featurable).
+- `onlyDays: number` — KST days with ≥ 3 non-Music watches, all RESCENE.
+- `dayRepeat: {date,id,title,count}|null` — max count of one id within one KST day (≥ 3), featurable.
+- `pair: {a,b,count}|null` — most frequent member pair co-occurring in R titles (≥ 3), names in MEMBERS order.
+- `song: {name,count,versions}|null` — song list = quoted names inside official `mv` titles ('…' / ‘…’ / "…"); count = R whose title contains the name (case-insensitive), versions = distinct ids among them; top by count (≥ 3).
+- `shows: {show,count}[]|null` — R per music show by title/channel: M COUNTDOWN|엠카 → 'M COUNTDOWN', 음악중심|음중 → '음악중심', 인기가요|인가 → '인기가요', 뮤직뱅크|뮤뱅 → '뮤직뱅크', 쇼챔피언|쇼챔 → '쇼챔피언', 더쇼|THE SHOW → '더쇼'; sorted desc, null if total 0.
+- `completion: {seen,total,homework:{id,title,views}|null}|null` — official (`official`) catalog videos: distinct watched (whole record) / total; homework = unwatched official non-short with the most `views` (featurable).
+- `onTime: {count,total}|null` — catalog `premiere` + `live` videos (official) in the period: total; count = those with a watch in `[ls, ls + 5 min]`.
+- `lowest: {id,title,views}|null` — among watched R ids with a known view count (catalog `views` or `cat.relViews`), the smallest (featurable).
+- `backfill: number` — distinct official videos published before `first.t` that were watched (whole record).
+- `anniv: {attended,total}|null` — anniversaries = every yearly recurrence of `events` with kind `debut` or `birthday` (confirmed or not, using month-day) from `first.t` to `today`; attended = days with ≥ 1 R; null if total 0.
+Tests: one per field above with hand-built data (plus the TZ re-run).
+
 - [ ] **Step 1: Failing tests** — one test per definition above with hand-built watches via `kst(...)`, including: dawn 00:00 and 04:59 count, 05:00 does not, `latest` is 04:59; period '2026' excludes 2025-12-31 23:59 KST and includes 2026-01-01 00:00 KST; streak dates 1,2,3,5,6 → `{days:3}`; comeback 1/day before and 3/day after → `ratio 3`; fastest first watch 2 min after `pub` → `lagMin 2`; live watch inside `ls..le` → `realtime 1`; music plays never change `resceneCount` or `share`; `little` with 4 watches; empty input → every card null, no NaN anywhere (`JSON.stringify` has no `null` numbers in counts)
 - [ ] **Step 2: Run** `node --test tests/stats.test.mjs` — Expected: FAIL
 - [ ] **Step 3: Implement** (UTC getters on `t + KST_OFFSET` only)
