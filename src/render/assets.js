@@ -1,32 +1,28 @@
-// Every file the recap image can use, downloaded the same way for every visitor (all map panels, all sprite sheets,
-// all big and story thumbnails, all fonts) so nothing requested depends on the visitor's record.
+// Every file the recap image can use, downloaded the same way for every visitor (all sprite sheets, all big and story
+// thumbnails, the four collage fonts) so nothing requested depends on the visitor's record.
 // Images are kept as compressed Blobs and decoded only while a section that draws them is being drawn
-// (Section.prepare / release, called by composeJpeg), so a phone never holds every panel decoded at once.
-import { DEFAULT_PLACES } from './layout.js?v=20261202g';
+// (Section.prepare / release, called by the composer), so a phone never holds every picture decoded at once.
 
+/** The collage fonts (OFL subsets): big titles and numbers, handwriting, marker notes, small captions. */
 export const FONT_FILES = [
-  ['Sr', '400', 'vendor/fonts/sr-400.woff2'], ['Sr', '700', 'vendor/fonts/sr-700.woff2'], ['Sr', '800', 'vendor/fonts/sr-800.woff2'],
-  ['Sr', '900', 'vendor/fonts/sr-900.woff2'], ['Ds', '400', 'vendor/fonts/ds-400.woff2'], ['Sn', '800', 'vendor/fonts/sn-800.woff2'],
+  ['Bhs', '400', 'vendor/fonts/bhs.woff2'], ['Pen', '400', 'vendor/fonts/pen.woff2'],
+  ['Dokdo', '400', 'vendor/fonts/dokdo.woff2'], ['Gowun', '400', 'vendor/fonts/gowun.woff2'],
 ];
 
 const ok = (im) => !!im && (im.width ?? 0) > 0;
 
 /**
  * Lookups for layout and drawing.
- * Eager form (tests): `places[].img`, `sprites`, `big`, `storyThumbs` hold ready images.
- * Lazy form (the page): `blobs = {maps: Map(placeKey -> Blob), sprites: Blob[], big: Map(id -> Blob), story: Map(id -> Blob)}`;
+ * Eager form (tests): `sprites`, `big`, `storyThumbs` hold ready images.
+ * Lazy form (the page): `blobs = {sprites: Blob[], big: Map(id -> Blob), story: Map(id -> Blob)}`;
  * `acquire(keys)` decodes, `release(keys)` frees (ImageBitmap.close), `image(key)` answers only in between.
- * Image keys: 'map:<placeKey>', 'big:<id>', 'story:<id>', 'cell:<id>' (the video's 128x72 sprite cell).
+ * Image keys: 'big:<id>' (640x360), 'story:<id>' (480x270), 'cell:<id>' (the video's 128x72 sprite cell).
  */
-export function createAssets({ catalog, story = [], places = null, blobs = null, sprites = [], big = new Map(), storyThumbs = new Map(), measure }) {
+export function createAssets({ catalog, story = [], blobs = null, sprites = [], big = new Map(), storyThumbs = new Map(), measure }) {
   const vids = new Map((catalog?.videos ?? []).map((v) => [v.id, v]));
   const noFeature = new Set(catalog?.nofeat ?? []);
   const sp = catalog?.sprite ?? null;
   const lazy = !!blobs;
-  const placeList = (places ?? DEFAULT_PLACES).map((p) => {
-    const real = lazy ? !!blobs.maps?.get(p.key) : ok(p.img);
-    return { ...p, img: lazy ? null : p.img ?? null, real };
-  });
   const cellOf = (id) => {
     const v = vids.get(id);
     if (!v || !sp || !Number.isInteger(v.s)) return null;
@@ -40,7 +36,6 @@ export function createAssets({ catalog, story = [], places = null, blobs = null,
 
   function eagerImage(key) {
     const [kind, id] = splitKey(key);
-    if (kind === 'map') return full(placeList.find((p) => p.key === id)?.img ?? null);
     if (kind === 'big') return ok(big.get(id)) ? full(big.get(id)) : null;
     if (kind === 'story') return ok(storyThumbs.get(id)) ? full(storyThumbs.get(id)) : null;
     if (kind === 'cell') { const c = cellOf(id); const sheet = c && sprites[c.sheet]; return ok(sheet) ? { img: sheet, sx: c.sx, sy: c.sy, sw: c.sw, sh: c.sh } : null; }
@@ -54,12 +49,11 @@ export function createAssets({ catalog, story = [], places = null, blobs = null,
       const c = cellOf(id);
       return c ? decodeBlob(blobs.sprites?.[c.sheet], c) : null;
     }
-    const blob = kind === 'map' ? blobs.maps?.get(id) : kind === 'big' ? blobs.big?.get(id) : kind === 'story' ? blobs.story?.get(id) : null;
+    const blob = kind === 'big' ? blobs.big?.get(id) : kind === 'story' ? blobs.story?.get(id) : null;
     return decodeBlob(blob, null);
   }
 
   return {
-    places: placeList,
     story,
     measure,
     video(id) {
@@ -148,7 +142,7 @@ const getBlob = async (url) => {
 
 /**
  * Download everything (the same files for everyone) and return Assets. base = the site root URL ('./' on the page).
- * data/maps/places.json switches the map from plain paper to the real panels just by being there.
+ * The map panels of the earlier design (data/maps) are not downloaded any more.
  * onProgress?(done, total) for the page's progress bar.
  * catalog / story: the page already fetched them; pass them in so they are not downloaded twice.
  * version: appended as ?v= to every URL, so a release (tools/release.py) busts every cached file at once.
@@ -156,12 +150,10 @@ const getBlob = async (url) => {
 export async function loadAssets(base = './', { onProgress, catalog: haveCatalog = null, story: haveStory = null, version = '' } = {}) {
   const root = new URL(base, typeof location !== 'undefined' ? location.href : 'http://localhost/');
   const u = (p) => { const h = new URL(p, root).href; return version ? `${h}?v=${version}` : h; };
-  const [catalog, story, placesJson] = await Promise.all([
+  const [catalog, story] = await Promise.all([
     haveCatalog ?? getJson(u('data/catalog.json')),
     haveStory ?? getJson(u('data/story.json')).catch(() => []),
-    getJson(u('data/maps/places.json')).catch(() => null),
   ]);
-  const placeList = Array.isArray(placesJson) && placesJson.length ? placesJson : null;
   const bigIds = catalog.videos.filter((v) => v.b).map((v) => v.id);
   const storyIds = [...new Set(story.flatMap((m) => [...(m.videos ?? []), ...(m.items ?? []).flatMap((x) => x.videos ?? [])].map((v) => v.id)))];
   let done = 0;
@@ -179,20 +171,18 @@ export async function loadAssets(base = './', { onProgress, catalog: haveCatalog
       return face;
     } catch { return null; }
   })()));
-  const mapJobs = (placeList ?? []).map((p) => track(getBlob(u(`data/${p.img}`))));
   const spriteJobs = (catalog.sprite?.files ?? []).map((f) => track(getBlob(u(`data/${f}`))));
   const bigJobs = bigIds.map((id) => track(getBlob(u(`data/thumbs/big/${id}.jpg`))));
   const storyJobs = storyIds.map((id) => track(getBlob(u(`data/thumbs/story/${id}.jpg`))));
-  const [, maps, sprites, bigs, stories] = await Promise.all([
-    Promise.all(fontJobs), Promise.all(mapJobs), Promise.all(spriteJobs), Promise.all(bigJobs), Promise.all(storyJobs),
+  const [, sprites, bigs, stories] = await Promise.all([
+    Promise.all(fontJobs), Promise.all(spriteJobs), Promise.all(bigJobs), Promise.all(storyJobs),
   ]);
   const blobs = {
-    maps: new Map((placeList ?? []).map((p, i) => [p.key, maps[i]]).filter(([, b]) => b)),
     sprites,
     big: new Map(bigIds.map((id, i) => [id, bigs[i]]).filter(([, b]) => b)),
     story: new Map(storyIds.map((id, i) => [id, stories[i]]).filter(([, b]) => b)),
   };
-  return createAssets({ catalog, story, places: placeList, blobs, measure: makeMeasure() });
+  return createAssets({ catalog, story, blobs, measure: makeMeasure() });
 }
 
 /** Text width with the loaded fonts (cached; same results as drawing on the strip canvas). */
