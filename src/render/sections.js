@@ -1,10 +1,10 @@
 // buildSections(stats, assets, {seed, hideOthers}) -> Section[] for the strip composer (compose.js).
 // zine/pages.js plans every page of the collage; this file turns each page into a section that draws its ground and
 // the elements crossing the strip being drawn.
-import { seedOf } from '../lines.js?v=20261202h';
-import { W, visibleRange } from './draw.js?v=20261202h';
-import { planZine } from './zine/pages.js?v=20261202h';
-import { drawEl, groundStyle } from './zine/kit.js?v=20261202h';
+import { seedOf } from '../lines.js?v=20261202i';
+import { W, visibleRange } from './draw.js?v=20261202i';
+import { planZine } from './zine/pages.js?v=20261202i';
+import { drawEl, groundStyle } from './zine/kit.js?v=20261202i';
 
 /**
  * The recap image as strips-ready sections, one per page. opts: {seed (default seedOf(stats)), hideOthers, today (ms, optional)}.

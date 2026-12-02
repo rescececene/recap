@@ -481,7 +481,7 @@ test('never a title or thumbnail of a non-featurable id', () => {
 test('every lineFor line of the shown topics is drawn', () => {
   const s = fullStats(story);
   const texts = joined(drawAll(build(s, A)));
-  for (const card of ['top3', 'completion', 'hiatus', 'dawn', 'member', 'fast', 'onTime', 'outro', 'era', 'others', 'total', 'streak', 'peak']) {
+  for (const card of ['top3', 'completion', 'hiatus', 'dawn', 'member', 'fast', 'live', 'outro', 'era', 'others', 'total', 'streak', 'peak']) {
     const line = lineFor(card, s, seedOf(s));
     for (const w of clean(line).split(' ').filter((x) => x.length > 1)) assert.ok(texts.includes(w), `${card}: "${w}" of "${line}"`);
   }
@@ -557,4 +557,16 @@ test('real computeStats output renders cleanly (both periods)', () => {
     const drawn = drawAll(build(s, A));
     for (const { t, key } of allTexts(drawn)) for (const b of BAD) assert.ok(!t.includes(b), `${period} ${key}: '${b}' in "${t}"`);
   }
+});
+
+test('no 정각 입장 page: a premiere watched live leaves no history entry, so only 라방 실시간 입장 (with a note) is shown', () => {
+  const pages = plan(fullStats(story), A);
+  assert.ok(!pages.some((p) => p.key === 'p:ontime'), 'no ontime page');
+  const live = pages.find((p) => p.key === 'p:live');
+  assert.ok(live, 'live page');
+  const t = live.els.filter((e) => e.t === 'text').map((e) => e.s).join(' ');
+  assert.match(t, /기록에 안 남아/);
+  const mix = pages.find((p) => p.els.some((e) => e.t === 'text' && e.s === '숫자 모음'));
+  const mt = mix.els.filter((e) => e.t === 'text').map((e) => e.s).join(' ');
+  assert.ok(mt.includes('라방 실시간 입장') && !mt.includes('정각'), mt);
 });

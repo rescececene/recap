@@ -1,6 +1,6 @@
 // Which pages a record gets and what each one says: the topic choice, data and lines of the earlier map design
 // (layout.js buildStops), without any road or map words. Pure: Stats + Assets (video lookups, photos) + seed in.
-import { lineFor, songKo, num, fnv1a } from '../../lines.js?v=20261202h';
+import { lineFor, songKo, num, fnv1a } from '../../lines.js?v=20261202i';
 
 /* ---------- dates and words (KST) ---------- */
 const DAY = 86400000;
@@ -198,10 +198,10 @@ export function buildTopics(env) {
       add({ id: 'slow', hrs: Math.floor(b.lagMin / 60), pubT, photo: photoOf(b), line: L('slow'), say: pick(SAYS.slow, 'slow') });
     }
   }
-  if (S.onTime?.total) {
-    add({ id: 'ontime', count: S.onTime.count, total: S.onTime.total, line: L('onTime'),
-      say: S.onTime.count === S.onTime.total ? '개근' : S.onTime.total - S.onTime.count === 1 ? '개근 직전' : pick(SAYS.ontime, 'ontime') });
-  } else if (S.live) {
+  // No '정각 입장' page (premiere/live joined within 5 minutes): watching a premiere live leaves no entry in the
+  // YouTube watch history (checked 12-02 on the user's own record: the premiere hour is an empty gap, the first entry
+  // is the next day), so fans who were there on time got 0. Only what the record does keep: watches during a live.
+  if (S.live) {
     add({ id: 'live', watched: S.live.watched, realtime: S.live.realtime, line: L('live'), say: pick(SAYS.live, 'live') });
   }
   if (S.completion?.total && S.completion.seen > 0) {

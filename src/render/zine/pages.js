@@ -1,16 +1,16 @@
 // The recap as a hand-made riso zine (approved draft 7): one page per story, grounds alternating paper / blue / yellow /
 // black / pink. Each planner lays its page out top to bottom (measured text, seeded hand-made shapes) and returns
 // {key, bg, height, els, keys, meta}; sections.js draws the elements. Deterministic: same stats + seed -> same pages.
-import { W, font, textWidth, wrapBalanced, ellipsize, INK } from '../draw.js?v=20261202h';
+import { W, font, textWidth, wrapBalanced, ellipsize, INK } from '../draw.js?v=20261202i';
 import {
   PAL, INKC, PAPER, rnd, ringOps, strokeOps, arrowOps, tallyOps, tornPoly, stripPoly, tapePoly,
   rotExtent, rotExtentX, opsExtent, textExtent, textExtentX,
-} from './kit.js?v=20261202h';
-import { chooseTitle } from '../../title.js?v=20261202h';
+} from './kit.js?v=20261202i';
+import { chooseTitle } from '../../title.js?v=20261202i';
 import {
   envOf, buildTopics, littleTopic, dn, ds, kd, hm, partOfDay, clock12, timeKo, timeLong, dateKo, durKo, spanKo,
   dec, pct, N, clean, shortTitle, storyName,
-} from './topics.js?v=20261202h';
+} from './topics.js?v=20261202i';
 
 export const SITE = 'rescececene.github.io/recap';
 const X = 60;
@@ -1129,6 +1129,7 @@ function pageLive(env, tp, bg) {
     P.y += t.h + 60;
   }
   handLine(P, tp.line);
+  block(P, '최초 공개를 실시간으로 본 건 기록에 안 남아요', { fam: 'gowun', px: 34, color: pal.sub, gap: 10, maxW: 860 });
   return P;
 }
 
@@ -1307,7 +1308,7 @@ function pageTotals(env, bg) {
   if (S.completion?.total) rows.push(['공식 영상 정주행', `${N(S.completion.seen)} / ${N(S.completion.total)}`]);
   if (S.dawn) rows.push(['새벽에 본 것', `${N(S.dawn.count)}번`]);
   if (S.member?.name) rows.push([`최애 ${S.member.name}`, `${N(S.member.counts[S.member.name])}번`]);
-  if (S.onTime?.total) rows.push(['라방 정각 입장', `${N(S.onTime.count)} / ${N(S.onTime.total)}`]);
+  if (S.live) rows.push(['라방 실시간 입장', `${N(S.live.realtime)}번`]);
   if (S.ytCount > 0) rows.push(['리센느 비율', pct(S.share ?? 0)]);
   if (S.streak) rows.push(['연속 출석', `${N(S.streak.days)}일`]);
   if (S.music) rows.push(['유튜브 뮤직', `${N(S.music.plays)}번`]);

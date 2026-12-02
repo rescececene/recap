@@ -1,7 +1,7 @@
 // The collage kit (approved draft 7, 'riso zine'): palette, paper and ink textures made at run time from a fixed seed,
 // seeded hand-made shapes (torn paper, tape, marker rings, strokes, arrows, tally marks, stamps) and one drawer per
 // element type. Geometry is computed when a page is planned, so every strip draws exactly the same shapes.
-import { W, text, roundRect, rng, INK, famOf, pxOf } from '../draw.js?v=20261202h';
+import { W, text, roundRect, rng, INK, famOf, pxOf } from '../draw.js?v=20261202i';
 
 /* ---------- palette ---------- */
 export const INKC = { blue: '#0078bf', pink: '#ff48b0', yellow: '#ffe200', black: '#1c1b1a', red: '#ff665e' };

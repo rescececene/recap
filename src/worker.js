@@ -1,7 +1,7 @@
 // Reads the Takeout files and computes stats for 2026 and for the whole record.
-import { readTakeout, ReadError } from './takeout/read.js?v=20261202h';
-import { loadCatalog } from './catalog.js?v=20261202h';
-import { computeStats } from './stats.js?v=20261202h';
+import { readTakeout, ReadError } from './takeout/read.js?v=20261202i';
+import { loadCatalog } from './catalog.js?v=20261202i';
+import { computeStats } from './stats.js?v=20261202i';
 
 // 'cancel' (the fan pressed 그만두기): the page keeps this worker instead of killing it, so it stays loaded for the next file (and for
 // airplane mode). It stops at the next progress tick while reading, or right after the stats, and says 'cancelled' once it is idle again.
