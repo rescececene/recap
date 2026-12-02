@@ -415,7 +415,7 @@ def c15_pick_early(br, base, fx, eng):
         pg.set_input_files('#file-in', fx['ok'])
         pg.wait_for_selector('#s-work:not([hidden])', timeout=5000)
         step = pg.inner_text('#work-step')
-        assert '지도 자료' in step, f'work step while the data is pending: {step!r}'
+        assert '그림 자료' in step, f'work step while the data is pending: {step!r}'
         assert not pg.is_visible('#s-result') and not pg.is_visible('#file-err')
         pg.set_input_files('#file-in', fx['ok'])  # a second pick while waiting
         pg.wait_for_timeout(300)
