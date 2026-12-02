@@ -114,17 +114,21 @@ export function wrapText(measure, f, s, maxW, maxLines = 3, ls = 0) {
   return kept;
 }
 
+/** A line (not the last) that ends with a one-syllable word. */
+const orphan = (lines) => lines.slice(0, -1).some((l) => { const ws = l.split(' '); const w = ws[ws.length - 1]; return ws.length > 1 && chars(w).length === 1 && /[가-힣]/.test(w); });
+
 /** Like wrapText, but lines of similar length (CSS text-wrap: balance) when it needs 2+ lines without cutting. */
 export function wrapBalanced(measure, f, s, maxW, maxLines = 3, ls = 0) {
   const base = wrapText(measure, f, s, maxW, maxLines, ls);
   if (base.length < 2 || base[base.length - 1].endsWith('…')) return base;
+  const allowOrphan = orphan(base);
   let lo = maxW * 0.4;
   let hi = maxW;
   let best = base;
   for (let i = 0; i < 14; i++) {
     const mid = (lo + hi) / 2;
     const t = wrapText(measure, f, s, mid, maxLines, ls);
-    if (t.length === base.length && !t[t.length - 1].endsWith('…')) { best = t; hi = mid; } else lo = mid;
+    if (t.length === base.length && !t[t.length - 1].endsWith('…') && (allowOrphan || !orphan(t))) { best = t; hi = mid; } else lo = mid;
   }
   return best;
 }

@@ -9,7 +9,7 @@ import {
 import { chooseTitle } from '../../title.js?v=20261202g';
 import {
   envOf, buildTopics, littleTopic, dn, ds, kd, hm, partOfDay, clock12, timeKo, timeLong, dateKo, durKo, spanKo,
-  dec, pct, N, clean, shortTitle, storyName, SAYS,
+  dec, pct, N, clean, shortTitle, storyName,
 } from './topics.js?v=20261202g';
 
 export const SITE = 'rescececene.github.io/recap';
@@ -491,7 +491,7 @@ function pageTotal(env, bg) {
   startAt(P, 80);
   const days = env.days;
   block(P, days ? `${N(days)}일 동안 본 리센느 영상` : '본 리센느 영상', { fam: 'gowun', px: 44, color: pal.sub, gap: 40 });
-  const bn = bigNum(P, N(S.resceneCount ?? 0), '번', { px: 300, pxMin: 160, color: pal.num, unitRatio: 0.4, maxW: 860, blend: inkBlend(P), gap: 50 });
+  bigNum(P, N(S.resceneCount ?? 0), '번', { px: 300, pxMin: 160, color: pal.num, unitRatio: 0.4, maxW: 860, blend: inkBlend(P), gap: 50 });
   exampleStamp(P, 860, 58);
   if (days) {
     const avg = (S.resceneCount ?? 0) / days;
@@ -510,7 +510,6 @@ function pageTotal(env, bg) {
     block(P, `유튜브 전체 ${N(S.ytCount)}개 중 ${pct(S.share ?? 0)}`, { fam: 'gowun', px: 36, color: pal.sub, gap: 56 });
   }
   handLine(P, env.L('total'), { color: pal.hand });
-  void bn;
   return P;
 }
 
@@ -569,7 +568,7 @@ function photoBlock(P, photo, o = {}) {
 }
 
 /** A row of day circles: `days` of them (or one per unit), the last one filled (the day it happened). */
-function dayRow(P, days, key, o = {}) {
+function dayRow(P, days, o = {}) {
   if (!(days > 0)) return;
   const unit = unitFor(days, 60);
   const n = Math.ceil(days / unit);
@@ -581,8 +580,7 @@ function dayRow(P, days, key, o = {}) {
   const rows = Math.ceil(n / cols);
   push(P, { t: 'dots', items, onColor: o.on ?? P.pal.num2, offColor: P.pal.fg, blend: inkBlend(P), y0: P.y - 4, y1: P.y + rows * pitch + 8, xr: [X, XR] }, 4);
   P.y += rows * pitch + 8;
-  block(P, unit > 1 ? `동그라미 하나 = ${unit}일` : `동그라미 하나 = 하루`, { fam: 'gowun', px: 34, color: P.pal.sub });
-  void key;
+  block(P, unit > 1 ? `동그라미 하나 = ${unit}일` : '동그라미 하나 = 하루', { fam: 'gowun', px: 34, color: P.pal.sub });
 }
 
 function pageStart(env, tp, bg) {
@@ -621,7 +619,7 @@ function pageFirstFancam(env, tp, bg) {
   block(P, tp.member ? `${tp.member} 직캠` : '첫 직캠', { fam: 'bhs', px: 140, pxMin: 90, color: pal.fg, gap: 30 });
   const b = bigNum(P, tp.days > 0 ? `${N(tp.days)}일` : '첫날', tp.days > 0 ? '만에' : null, { px: 240, pxMin: 120, color: pal.num2, unitRatio: 0.4, gap: 30 });
   sideNote(P, tp.say, b);
-  dayRow(P, tp.days, 'fc');
+  dayRow(P, tp.days);
   P.y += 30;
   photoBlock(P, tp.photo, { key: 'fc', w: 600 });
   P.y += 50;
@@ -1066,8 +1064,7 @@ function pageFast(env, tp, bg) {
     top = Math.max(top, (c.y1 ?? 0) + 30);
   }
   P.y = top;
-  const b = bigNum(P, `${N(tp.lag)}분 컷`, null, { px: 260, pxMin: 140, color: pal.num2, gap: 50 });
-  void b;
+  bigNum(P, `${N(tp.lag)}분 컷`, null, { px: 260, pxMin: 140, color: pal.num2, gap: 50 });
   if (tp.pubT != null) block(P, `${dateKo(kd(tp.pubT), env.refYear)} ${timeLong(tp.pubT)} 공개`, { fam: 'gowun', px: 38, color: pal.sub, gap: 12 });
   if (tp.photo?.title) block(P, shortTitle(tp.photo.title), { fam: 'gowun', px: 38, color: pal.sub, gap: 12, maxLines: 2 });
   block(P, `공개 1시간 안에 본 영상 ${N(tp.within1h)}개`, { fam: 'gowun', px: 38, color: pal.sub, gap: 60 });
@@ -1095,13 +1092,13 @@ function pageOnTime(env, tp, bg) {
   block(P, '라방 정각 입장', { fam: 'bhs', px: 120, pxMin: 80, color: pal.fg, gap: 26, maxW: 760 });
   block(P, '최초 공개 · 라방 시작 5분 안', { fam: 'gowun', px: 36, color: pal.sub, gap: 40 });
   bigNum(P, N(tp.count), `/ ${N(tp.total)}`, { px: 260, pxMin: 140, color: pal.num, unitRatio: 0.45, gap: 50 });
-  circles(P, tp.count, tp.total, 'ontime');
+  circles(P, tp.count, tp.total);
   handLine(P, tp.line);
   return P;
 }
 
 /** n circles (one per item, or per unit when many), the first `on` filled. */
-function circles(P, on, total, key) {
+function circles(P, on, total) {
   const unit = unitFor(total, 48);
   const n = Math.ceil(total / unit);
   const onN = on > 0 ? Math.max(1, Math.round(on / unit)) : 0;
@@ -1115,7 +1112,6 @@ function circles(P, on, total, key) {
   P.y += rows * pitch + 10;
   if (unit > 1) block(P, `동그라미 하나 = ${unit}번`, { fam: 'gowun', px: 34, color: P.pal.sub });
   P.y += 50;
-  void key;
 }
 
 function pageLive(env, tp, bg) {
@@ -1226,14 +1222,17 @@ function pageLittle(env, tp, bg) {
   block(P, tp.head, { fam: 'gowun', px: 40, color: pal.sub, gap: 30, maxW: 760, maxLines: 2 });
   if (tp.date && tp.t) {
     block(P, dateKo(tp.date, env.refYear), { fam: 'bhs', px: 130, pxMin: 90, color: pal.fg, gap: 20 });
-    block(P, timeKo(tp.t), { fam: 'bhs', px: 110, pxMin: 80, color: pal.num, blend: inkBlend(P), gap: 40 });
+    block(P, timeKo(tp.t), { fam: 'bhs', px: 110, pxMin: 80, color: pal.num, blend: inkBlend(P), gap: 60 });
   }
+  block(P, env.period === '2026' ? '올해 본 리센느 영상' : '지금까지 본 리센느 영상', { fam: 'gowun', px: 38, color: pal.sub, gap: 24 });
   bigNum(P, `${N(tp.count)}개`, null, { px: 300, pxMin: 160, color: tp.date ? pal.fg : pal.num, gap: 50 });
-  if (tp.photo) { photoBlock(P, tp.photo, { key: 'little', w: 560 }); P.y += 40; }
+  // the first video's picture, unless the cover already shows it
+  const onCover = (env.S.top3 ?? []).slice(0, 3).some((x) => x.id === tp.photo?.id);
+  if (tp.photo && !onCover) { photoBlock(P, tp.photo, { key: 'little', w: 560 }); P.y += 40; }
   if (tp.line) handLine(P, tp.line, { px: 80 });
   else block(P, tp.say, { fam: 'dokdo', px: 96, color: pal.mark, rot: -3 });
   P.y += 20;
-  if (tp.line) block(P, tp.say, { fam: 'dokdo', px: 84, color: pal.mark, rot: -3 });
+  if (tp.line && tp.date) block(P, tp.say, { fam: 'dokdo', px: 84, color: pal.mark, rot: -3 });
   return P;
 }
 
@@ -1313,7 +1312,6 @@ function pageTotals(env, bg) {
   if (S.search) rows.push(['직접 검색', `${N(S.search.count)}번`]);
   const top = P.y;
   const pitch = 92;
-  const fNo = font('bhs', 44);
   const fName = font('gowun', 40);
   const fVal = font('bhs', 50);
   // cassette J-card frame
@@ -1327,7 +1325,7 @@ function pageTotals(env, bg) {
   push(P, { t: 'path', ops, color: pal.line, w: 5, blend: inkBlend(P), y0: top - 8, y1: top + h + 8, xr: [X - 16, XR + 16] }, 3);
   rows.forEach(([name, val, ring], i) => {
     const base = top + 40 + i * pitch + 52;
-    const no = put(P, String(i + 1).padStart(2, '0'), X + 20, base, 'bhs', 44, pal.fg, { maxW: 70, blend: inkBlend(P), alpha: 0.6 });
+    put(P, String(i + 1).padStart(2, '0'), X + 20, base, 'bhs', 44, pal.fg, { maxW: 70, blend: inkBlend(P), alpha: 0.6 });
     const vw = textWidth(P.M, fVal, val);
     const vx = XR - 20;
     const nameMax = vx - vw - 40 - (X + 110);
@@ -1341,7 +1339,6 @@ function pageTotals(env, bg) {
     for (let x = d0; x < d1; x += 16) dots.push(x, base - 8, 3.2, 1);
     if (dots.length) push(P, { t: 'dots', items: dots, onColor: pal.fg, offColor: pal.fg, y0: base - 14, y1: base, xr: [d0 - 4, d1 + 4] }, 4);
     if (ring) ringAround(P, boxOf(ve), pal.mark, 'total', { padX: 20, padY: 14, w: 6 });
-    void no; void fNo;
   });
   P.y = top + h + 60;
   handLine(P, env.L(S.share >= 0.5 ? 'shareHigh' : 'shareLow'));

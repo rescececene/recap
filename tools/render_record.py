@@ -63,6 +63,7 @@ def main(argv):
     ap.add_argument('out')
     ap.add_argument('--prefix', default='내결과')
     ap.add_argument('--no-webp', action='store_true')
+    ap.add_argument('--engine', default='chromium', choices=['chromium', 'webkit'])
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     srv = Server(('127.0.0.1', 0), functools.partial(Handler, directory=ROOT))
@@ -71,7 +72,7 @@ def main(argv):
     from playwright.sync_api import sync_playwright
     t0 = time.time()
     with sync_playwright() as pw:
-        b = pw.chromium.launch(args=['--mute-audio'])
+        b = pw.chromium.launch(args=['--mute-audio']) if a.engine == 'chromium' else pw.webkit.launch()
         pg = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
         errs = []
         pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
