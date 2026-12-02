@@ -109,12 +109,14 @@ h3{font-size:30px;line-height:1.1}
 
 /* 2 받는 법 */
 .steps{list-style:none;margin:22px 0 6px}
-.steps li{position:relative;display:flex;align-items:center;gap:10px;margin-bottom:16px}
-.nd{position:relative;z-index:2;flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:800 23px/1 var(--bhs);font-style:normal;background:var(--yellow);color:var(--ink);box-shadow:0 0 0 3.5px var(--paper2),0 5px 9px 1px rgba(50,35,10,.2);transform:rotate(-8deg)}
+.steps li{position:relative;display:flex;align-items:center;margin-bottom:18px}
+.nd{position:relative;z-index:2;flex:none;width:48px;height:48px;margin-right:-18px;border-radius:50%;display:grid;place-items:center;font:800 24px/1 var(--bhs);font-style:normal;background:var(--yellow);color:var(--ink);box-shadow:0 0 0 3.5px var(--paper2),0 5px 9px 1px rgba(50,35,10,.22);transform:rotate(-8deg)}
+.steps li:nth-child(2){margin-left:8px}
 .steps li:nth-child(2) .nd{background:var(--pink);transform:rotate(7deg)}
 .steps li:nth-child(3) .nd{background:var(--blue);color:var(--paper2)}
-.card{position:relative;isolation:isolate;flex:1;min-width:0;min-height:88px;display:flex;align-items:center;gap:14px;padding:16px 16px 16px 18px;filter:var(--shadow);transform:rotate(-.6deg)}
-.steps li:nth-child(2) .card{transform:rotate(.5deg)}
+.card{position:relative;isolation:isolate;flex:1;min-width:0;min-height:88px;display:flex;align-items:center;gap:14px;padding:16px 16px 16px 32px;filter:var(--shadow);transform:rotate(-1deg)}
+.steps li:nth-child(2) .card{transform:rotate(.8deg)}
+.steps li:nth-child(3) .card{transform:rotate(-.4deg)}
 .card::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--paper2);-webkit-mask:var(--m4);mask:var(--m4)}
 .card::after{content:"";position:absolute;top:-9px;right:22px;width:58px;height:20px;background:var(--tape);transform:rotate(5deg);clip-path:polygon(0.8% 0%,5.1% 16.7%,4.6% 33.3%,1.5% 50%,3% 66.7%,2.7% 83.3%,3.9% 100%,95.3% 100%,99.4% 83.3%,99.8% 66.7%,95% 50%,97.4% 33.3%,95.4% 16.7%,100% 0%)}
 .steps li:nth-child(2) .card::after{right:auto;left:38%;transform:rotate(-4deg)}
