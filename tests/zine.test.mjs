@@ -513,6 +513,19 @@ test('share as people say it: 3개 보면 1개, tenths otherwise, 1 in N when ra
   assert.equal(fractionOf(0), null);
 });
 
+test('a title that is nothing but emoji and hashtags leaves no hole in the page', () => {
+  const odd = '🎉💜 #shorts #리센느';
+  assert.equal(shortTitle(odd), '');
+  const s = fullStats(story, { first: { ...fullStats(story).first, title: odd }, lowest: { ...fullStats(story).lowest, title: odd } });
+  const assets = makeAssets();
+  const real = assets.video;
+  assets.video = (id) => { const v = real(id); return v ? { ...v, title: odd } : v; };
+  for (const p of plan(s, assets)) {
+    assert.ok(Number.isFinite(p.height) && p.height > 300, `${p.key} ${p.height}`);
+    for (const e of p.els) assert.ok(Number.isFinite(e.y0) && Number.isFinite(e.y1), `${p.key} ${e.t}`);
+  }
+});
+
 test('titles on the image lose emoji, hashtags, brand prefix and long dashes', () => {
   assert.equal(shortTitle("RESCENE (리센느) 'With' Official MV"), "'With' MV");
   assert.equal(shortTitle('볼링장 미나미 🎳💙'), '볼링장 미나미');

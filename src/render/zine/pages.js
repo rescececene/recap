@@ -67,6 +67,7 @@ function fitPx(P, fam, s, maxW, px, pxMin, ls = 0) {
 const MINPX = { bhs: 40, pen: 56, dokdo: 56, gowun: 34 };
 function block(P, s, o) {
   const { fam, px, color } = o;
+  if (!String(s ?? '').trim()) return { els: [], px, top: P.y, bottom: P.y, lines: [] }; // nothing to write (a title that was only emoji)
   const pxMin = Math.min(px, o.pxMin ?? Math.max(MINPX[fam], Math.round(px * 0.72)));
   const x = o.x ?? X;
   const maxW = o.maxW ?? XR - x;
