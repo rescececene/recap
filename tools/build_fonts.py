@@ -66,11 +66,33 @@ def save_subset(font, unicodes, path):
     return os.path.getsize(path)
 
 
+ZINE = [  # collage design (docs/superpowers/specs/2026-12-02-zine-redesign.md); sources from github.com/google/fonts ofl/*
+    ("bhs.woff2", "BlackHanSans-Regular.ttf"),      # big titles and numbers -> family 'Bhs'
+    ("pen.woff2", "NanumPenScript-Regular.ttf"),    # handwritten lines        -> family 'Pen'
+    ("dokdo.woff2", "Dokdo-Regular.ttf"),           # marker notes             -> family 'Dokdo'
+    ("gowun.woff2", "GowunDodum-Regular.ttf"),      # small captions, titles   -> family 'Gowun'
+]
+
+
+def zine(src):
+    lines = open(os.path.join(ROOT, "src", "lines.js"), encoding="utf-8").read()
+    uni = sorted(set(base_unicodes()) | {ord(c) for c in lines if ord(c) >= 0x20} | {0xD7, 0x2190, 0x2192, 0x2605, 0x2606})
+    total = 0
+    for name, file in ZINE:
+        size = save_subset(TTFont(os.path.join(src, file)), uni, os.path.join(OUT, name))
+        total += size
+        print(f"{name:12s} {size / 1024:7.1f} KB  <- {file}", flush=True)
+    print(f"total {total / 1024:.0f} KB -> {OUT}")
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default=SRC)
+    ap.add_argument("--zine", action="store_true", help="build the collage fonts (bhs/pen/dokdo/gowun) from --src")
     a = ap.parse_args(argv)
     os.makedirs(OUT, exist_ok=True)
+    if a.zine:
+        return zine(a.src)
     uni = base_unicodes()
     total = 0
     jobs = []

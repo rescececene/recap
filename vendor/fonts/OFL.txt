@@ -4,8 +4,12 @@ Fonts in this folder (subsets made with fontTools by tools/build_fonts.py):
   ds-400.woff2              DM Serif Display  Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/),
                             with Reserved Font Name 'Source'. Copyright 2019 Google LLC.
   sn-800.woff2              Gothic A1 ExtraBold  (C) Copyright HanYang I&C Co.,Ltd.
+  bhs.woff2                 Black Han Sans  Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
+  pen.woff2                 Nanum Pen Script  Copyright (c) 2010 NHN Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
+  dokdo.woff2               Dokdo  Copyright (c) 2005-2017 FONTRIX. All Rights Reserved.
+  gowun.woff2               Gowun Dodum  Copyright 2021 The Gowun Dodum Project Authors (https://github.com/yangheeryu/Gowun-Dodum)
 
-All three are licensed under the SIL Open Font License, Version 1.1 (text below).
+All of them are licensed under the SIL Open Font License, Version 1.1 (text below).
 The subsets keep the original font names; none of them uses a Reserved Font Name.
 
 -----------------------------------------------------------

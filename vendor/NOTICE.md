@@ -9,6 +9,11 @@ glyphs only). All under the SIL Open Font License 1.1; full text and copyright l
 - Noto Serif KR: (c) 2017-2024 Adobe (http://www.adobe.com/). Files `sr-400/700/800/900.woff2` (family `Sr`)
 - DM Serif Display: Copyright 2014 - 2017 Adobe Systems Incorporated, with Reserved Font Name 'Source'. Copyright 2019 Google LLC. File `ds-400.woff2` (family `Ds`)
 - Gothic A1 ExtraBold: (C) Copyright HanYang I&C Co.,Ltd. File `sn-800.woff2` (family `Sn`)
+- Black Han Sans: Copyright 2015 The Black Han Sans Project Authors. File `bhs.woff2` (family `Bhs`) — collage design, `tools/build_fonts.py --zine`
+- Nanum Pen Script: Copyright (c) 2010 NHN Corporation, designed by Sandoll Communications Inc. File `pen.woff2` (family `Pen`)
+- Dokdo: Copyright (c) 2005-2017 FONTRIX. File `dokdo.woff2` (family `Dokdo`)
+- Gowun Dodum: Copyright 2021 The Gowun Dodum Project Authors. File `gowun.woff2` (family `Gowun`)
+  (sources: github.com/google/fonts, ofl/blackhansans · nanumpenscript · dokdo · gowundodum — all SIL OFL 1.1)
 
 ## fflate 0.8.2
 
