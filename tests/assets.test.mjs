@@ -6,15 +6,12 @@ import { loadAssets, FONT_FILES } from '../src/render/assets.js';
 
 const catalog = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8'));
 const story = JSON.parse(readFileSync(new URL('../data/story.json', import.meta.url), 'utf8'));
-const places = JSON.parse(readFileSync(new URL('../data/maps/places.json', import.meta.url), 'utf8'));
 
 test('loadAssets: one request per file, all versioned, catalog/story handed over are not fetched', async () => {
   const urls = [];
   const saved = { fetch: globalThis.fetch, FontFace: globalThis.FontFace, document: globalThis.document };
   globalThis.fetch = async (u) => {
     urls.push(String(u));
-    const path = new URL(u).pathname;
-    if (path.endsWith('/data/maps/places.json')) return { ok: true, json: async () => places };
     return { ok: true, blob: async () => new Blob(['x']), arrayBuffer: async () => new ArrayBuffer(4), json: async () => ({}) };
   };
   globalThis.FontFace = class { constructor(f, d, o) { Object.assign(this, { f, o }); } async load() { return this; } };
@@ -26,7 +23,9 @@ test('loadAssets: one request per file, all versioned, catalog/story handed over
     assert.equal(new Set(urls).size, urls.length, 'a file was requested twice');
     assert.ok(!urls.some((u) => /\/data\/(catalog|story)\.json/.test(u)), 'catalog/story fetched again');
     assert.equal(urls.filter((u) => u.includes('/vendor/fonts/')).length, FONT_FILES.length);
-    assert.equal(urls.filter((u) => /\/data\/maps\/places\.json/.test(u)).length, 1);
+    assert.deepEqual(FONT_FILES.map(([f]) => f), ['Bhs', 'Pen', 'Dokdo', 'Gowun'], 'the collage fonts');
+    assert.ok(!urls.some((u) => /\/data\/maps\//.test(u)), 'the map panels are not downloaded any more');
+    assert.ok(!urls.some((u) => /\/(sr|ds|sn)-\d+\.woff2/.test(u)), 'the map fonts are not downloaded any more');
     assert.equal(A.spriteBlobs.length, catalog.sprite.files.length, 'the sprite sheets are kept for the 도장깨기 list');
     // without the handed-over data it fetches them itself, still versioned
     urls.length = 0;

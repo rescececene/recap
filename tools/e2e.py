@@ -405,13 +405,14 @@ def c15_pick_early(br, base, fx, eng):
     c = Ctx(br, base)
     try:
         held, hits = [], []
-        c.pg.route('**/data/maps/places.json*', lambda r: held.append(r))
+        # one of the shared drawing files (a thumbnail sprite sheet; the map panels are not downloaded any more)
+        c.pg.route('**/data/thumbs/s0.webp*', lambda r: held.append(r))
         c.pg.route('**/src/worker.js*', lambda r: (hits.append(1), r.continue_()))
         pg = c.pg
         pg.goto(base)
         pg.wait_for_selector('#s-home')
         pg.wait_for_timeout(800)
-        assert held, 'places.json request was not held (the page data cannot be pending)'
+        assert held, 'sprite sheet request was not held (the page data cannot be pending)'
         pg.set_input_files('#file-in', fx['ok'])
         pg.wait_for_selector('#s-work:not([hidden])', timeout=5000)
         step = pg.inner_text('#work-step')
