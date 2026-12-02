@@ -291,19 +291,16 @@ function fractionSquares(P, a, b, x, y, maxW, key) {
   return y + rows * s + (rows - 1) * gap;
 }
 
-/** a out of b, small numbers (b <= 40), close to share. */
-function fractionOf(share) {
+/** a out of b the way people say it: halves, thirds or quarters when close ('3개 보면 1개'), else tenths; 1 in N when rare. */
+export function fractionOf(share) {
   if (!(share > 0)) return null;
   if (share >= 0.95) return [10, 10];
   if (share < 0.1) { const b = Math.min(40, Math.max(10, Math.round(1 / share))); return [1, b]; }
-  let best = null;
-  for (let b = 2; b <= 10; b++) {
-    for (let a = 1; a < b; a++) {
-      const err = Math.abs(a / b - share);
-      if (!best || err < best.err - 0.012) best = { a, b, err };
-    }
+  for (let b = 2; b <= 4; b++) {
+    const a = Math.round(share * b);
+    if (a >= 1 && a < b && Math.abs(a / b - share) <= 0.025) return [a, b];
   }
-  return [best.a, best.b];
+  return [Math.min(9, Math.max(1, Math.round(share * 10))), 10];
 }
 
 /** A nice unit so that n / unit marks stay at most max. */
@@ -836,15 +833,21 @@ function stampGrid(P, days, top, key, o = {}) {
     const gaps = [];
     let a = U(Rr, 0, 6.28);
     const end = a + Math.PI * 2;
-    // two or three dry gaps in the ring
-    const cuts = 2 + Math.floor(Rr() * 2);
-    for (let k = 0; k < cuts; k++) {
-      const len = ((end - a) / (cuts - k)) * U(Rr, 0.7, 0.95);
-      gaps.push(a, a + len);
-      a += len + U(Rr, 0.12, 0.3);
+    const stamped = o.on == null || i < o.on;
+    // two or three dry gaps in an inked ring; an empty place is a faint dashed ring
+    if (stamped) {
+      const cuts = 2 + Math.floor(Rr() * 2);
+      for (let k = 0; k < cuts; k++) {
+        const len = ((end - a) / (cuts - k)) * U(Rr, 0.7, 0.95);
+        gaps.push(a, a + len);
+        a += len + U(Rr, 0.12, 0.3);
+      }
+    } else {
+      const slot = (Math.PI * 2) / 12;
+      for (let k = 0; k < 12; k++) gaps.push(a + k * slot, a + k * slot + slot * 0.55);
     }
-    items.push({ t: 'stamp', cx, cy, r, rot: U(Rr, -25, 25), alpha: U(Rr, 0.8, 0.97), color: o.color ?? P.pal.stamp, lw: r >= 24 ? 6 : 5, arcs: gaps,
-      glyph: r >= 26 && o.glyph !== false ? { s: o.glyphS ?? '출', f: font('bhs', Math.round(r * 1.2)), y: Math.round(r * 0.45) } : null, blend: inkBlend(P),
+    items.push({ t: 'stamp', cx, cy, r, rot: U(Rr, -25, 25), alpha: stamped ? U(Rr, 0.8, 0.97) : 0.45, color: stamped ? o.color ?? P.pal.stamp : P.pal.fg, lw: r >= 24 ? (stamped ? 6 : 4) : 4, arcs: gaps,
+      glyph: stamped && r >= 26 && o.glyph !== false ? { s: o.glyphS ?? '출', f: font('bhs', Math.round(r * 1.2)), y: Math.round(r * 0.45) } : null, blend: inkBlend(P),
       y0: cy - r - 8, y1: cy + r + 8, xr: [cx - r - 8, cx + r + 8] });
   }
   for (const e of items) push(P, e, 4);
@@ -1207,7 +1210,8 @@ function pageAnniv(env, tp, bg) {
   block(P, '기념일 출석', { fam: 'bhs', px: 130, color: pal.fg, gap: 26, maxW: 760 });
   block(P, '멤버 생일 · 데뷔일', { fam: 'gowun', px: 36, color: pal.sub, gap: 40 });
   bigNum(P, N(tp.attended), `/ ${N(tp.total)}`, { px: 260, pxMin: 140, color: pal.num, unitRatio: 0.45, gap: 50 });
-  circles(P, tp.attended, tp.total, 'anniv');
+  // one stamp per birthday or debut day: stamped when the fan watched that day, an empty ring when not
+  P.y = stampGrid(P, tp.total, P.y, 'anniv', { on: tp.attended }) + 60;
   handLine(P, tp.line);
   return P;
 }

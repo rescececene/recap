@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildSections } from '../src/render/sections.js';
 import { createAssets } from '../src/render/assets.js';
-import { planZine, notebookItems, NOTEBOOK_MAX, assignGrounds } from '../src/render/zine/pages.js';
+import { planZine, notebookItems, NOTEBOOK_MAX, assignGrounds, fractionOf } from '../src/render/zine/pages.js';
 import { shortTitle, clean } from '../src/render/zine/topics.js';
 import { wrapText } from '../src/render/draw.js';
 import { seedOf, lineFor } from '../src/lines.js';
@@ -493,6 +493,16 @@ test('grounds: fixed pages keep theirs, no colour twice in a row, preferences ho
   for (let i = 1; i < bgs.length; i++) assert.notEqual(bgs[i], bgs[i - 1], bgs.join(','));
   assert.equal(bgs[0], 'paper'); assert.equal(bgs[5], 'black'); assert.equal(bgs[8], 'blue'); assert.equal(bgs[9], 'black');
   assert.equal(bgs[1], 'blue'); assert.equal(bgs[3], 'yellow'); assert.equal(bgs[6], 'pink');
+});
+
+test('share as people say it: 3개 보면 1개, tenths otherwise, 1 in N when rare', () => {
+  assert.deepEqual(fractionOf(0.35), [1, 3]);
+  assert.deepEqual(fractionOf(0.69), [2, 3]);
+  assert.deepEqual(fractionOf(0.5), [1, 2]);
+  assert.deepEqual(fractionOf(0.556), [6, 10]);
+  assert.deepEqual(fractionOf(0.04), [1, 25]);
+  assert.deepEqual(fractionOf(0.97), [10, 10]);
+  assert.equal(fractionOf(0), null);
 });
 
 test('titles on the image lose emoji, hashtags, brand prefix and long dashes', () => {
