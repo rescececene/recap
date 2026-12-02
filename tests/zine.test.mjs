@@ -487,6 +487,14 @@ test('every lineFor line of the shown topics is drawn', () => {
   }
 });
 
+test('the end page never prints its closing words twice (whatever line the seed picks)', () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const end = planZine(fullStats(story), A, { seed }).find((p) => p.key === 'end');
+    const t = end.els.filter((e) => e.t === 'text').map((e) => e.s).join(' ');
+    assert.ok((t.match(/올릴 용기/g) ?? []).length === 1, `seed ${seed}: ${t}`);
+  }
+});
+
 test('grounds: fixed pages keep theirs, no colour twice in a row, preferences honoured when free', () => {
   const specs = assignGrounds([{ fixed: 'paper' }, { pref: 'blue' }, {}, { pref: 'yellow' }, {}, { fixed: 'black' }, { pref: 'pink' }, {}, { fixed: 'blue' }, { fixed: 'black' }]);
   const bgs = specs.map((x) => x.bg);

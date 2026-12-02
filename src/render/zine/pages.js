@@ -816,13 +816,14 @@ function pageStreak(env, tp, bg) {
 /** Attendance stamps, one per day (smaller for long runs; one per week beyond that). Returns the bottom y. */
 function stampGrid(P, days, top, key, o = {}) {
   let unit = 1;
-  let cols = 12;
   if (days > 600) { unit = 7; }
   const n = Math.ceil(days / unit);
-  if (n > 300) cols = 22; else if (n > 120) cols = 16;
-  const pitch = Math.floor(860 / cols);
+  // a few stamps are big, a long run gets smaller ones
+  const cols = n <= 4 ? 4 : n <= 12 ? 6 : n <= 120 ? 12 : n <= 300 ? 16 : 22;
+  const pitch = Math.min(150, Math.floor(860 / cols));
   const r = Math.round(pitch * 0.4);
-  const x0 = X + Math.round((CW - cols * pitch) / 2) + pitch / 2;
+  // a full row is centred; a short one starts at the left edge like the letters above it
+  const x0 = (cols * pitch > CW - 100 ? X + Math.round((CW - cols * pitch) / 2) : X - 6) + pitch / 2;
   const items = [];
   for (let i = 0; i < n; i++) {
     const Rr = R(P, `${key}|${i}`);
@@ -844,7 +845,7 @@ function stampGrid(P, days, top, key, o = {}) {
       const slot = (Math.PI * 2) / 12;
       for (let k = 0; k < 12; k++) gaps.push(a + k * slot, a + k * slot + slot * 0.55);
     }
-    items.push({ t: 'stamp', cx, cy, r, rot: U(Rr, -25, 25), alpha: stamped ? U(Rr, 0.8, 0.97) : 0.45, color: stamped ? o.color ?? P.pal.stamp : P.pal.fg, lw: r >= 24 ? (stamped ? 6 : 4) : 4, arcs: gaps,
+    items.push({ t: 'stamp', cx, cy, r, rot: U(Rr, -25, 25), alpha: stamped ? U(Rr, 0.8, 0.97) : 0.45, color: stamped ? o.color ?? P.pal.stamp : P.pal.fg, lw: stamped ? Math.max(5, Math.round(r * 0.17)) : Math.max(4, Math.round(r * 0.1)), arcs: gaps,
       glyph: stamped && r >= 26 && o.glyph !== false ? { s: o.glyphS ?? '출', f: font('bhs', Math.round(r * 1.2)), y: Math.round(r * 0.45) } : null, blend: inkBlend(P),
       y0: cy - r - 8, y1: cy + r + 8, xr: [cx - r - 8, cx + r + 8] });
   }
@@ -1415,8 +1416,9 @@ function pageEnd(env, bg) {
   const now = S.first && S.daysSinceFirst && env.today && env.inWin(env.today) ? S.daysSinceFirst : null;
   if (now) { P.y += 20; block(P, `오늘로 입덕 ${N(now)}일째`, { fam: 'dokdo', px: 72, pxMin: 56, color: pal.mark, rot: -2, maxW: S.entryEra ? 600 : CW }); }
   P.y = Math.max(P.y, S.entryEra ? stTop + 280 : 0) + 60;
+  // the closing line, unless it is the one the page prints anyway ('이 기록 갤에 올릴 용기 ㅇㅈ 다음 타자 나와라')
   const outro = env.L('outro');
-  if (outro) handLine(P, outro, { color: pal.hand, px: 72, rot: -1.5, gap: 70 });
+  if (outro && !outro.includes('올릴 용기')) handLine(P, outro, { color: pal.hand, px: 72, rot: -1.5, gap: 70 });
   block(P, '이 기록 갤에', { fam: 'bhs', px: 112, color: pal.fg, gap: 18 });
   block(P, '올릴 용기 ㅇㅈ', { fam: 'bhs', px: 112, color: pal.fg, gap: 44 });
   block(P, '다음 타자 나와라', { fam: 'dokdo', px: 100, color: pal.mark, rot: -2, gap: 150 });
