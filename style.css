@@ -1,8 +1,8 @@
 /* Collage (zine) look, same inks and fonts as the recap image. Page-only family names (Pg*) so the image renderer's own FontFace objects are never mixed with these. */
-@font-face{font-family:"PgBhs";src:url("vendor/fonts/bhs.woff2?v=20261202g") format("woff2");font-weight:100 900;font-display:swap}
-@font-face{font-family:"PgGowun";src:url("vendor/fonts/gowun.woff2?v=20261202g") format("woff2");font-display:swap}
-@font-face{font-family:"PgPen";src:url("vendor/fonts/pen.woff2?v=20261202g") format("woff2");font-display:swap}
-@font-face{font-family:"PgDokdo";src:url("vendor/fonts/dokdo.woff2?v=20261202g") format("woff2");font-display:swap}
+@font-face{font-family:"PgBhs";src:url("vendor/fonts/bhs.woff2?v=20261202h") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"PgGowun";src:url("vendor/fonts/gowun.woff2?v=20261202h") format("woff2");font-display:swap}
+@font-face{font-family:"PgPen";src:url("vendor/fonts/pen.woff2?v=20261202h") format("woff2");font-display:swap}
+@font-face{font-family:"PgDokdo";src:url("vendor/fonts/dokdo.woff2?v=20261202h") format("woff2");font-display:swap}
 :root{
   --paper:#f3efe6;--paper2:#fbfaf6;--ink:#1c1b1a;--ink2:#48433b;--blue:#0078bf;--pink:#ff48b0;--yellow:#ffe200;
   --tape:rgba(229,217,180,.86);--pinkt:#ffd9ec;
@@ -90,11 +90,11 @@ h3{font-size:30px;line-height:1.1}
 .snap i{display:block;padding:7px;background:var(--paper2);-webkit-mask:var(--m4);mask:var(--m4)}
 .snap i::before{content:"";display:block;padding-top:56.25%;background:#d9d2c3 center/cover no-repeat;filter:sepia(.06) contrast(1.04)}
 .s1{left:calc(190 * var(--u));top:calc(208 * var(--u));width:calc(168 * var(--u));transform:rotate(4deg)}
-.s1 i::before{background-image:url("data/thumbs/big/WQIerKK8zUQ.jpg?v=20261202g")}
+.s1 i::before{background-image:url("data/thumbs/big/WQIerKK8zUQ.jpg?v=20261202h")}
 .s2{left:calc(-10 * var(--u));top:calc(338 * var(--u));width:calc(206 * var(--u));transform:rotate(-5deg)}
-.s2 i::before{background-image:url("data/thumbs/big/JYUilbw34Z0.jpg?v=20261202g")}
+.s2 i::before{background-image:url("data/thumbs/big/JYUilbw34Z0.jpg?v=20261202h")}
 .s3{left:calc(186 * var(--u));top:calc(374 * var(--u));width:calc(174 * var(--u));transform:rotate(-2deg)}
-.s3 i::before{background-image:url("data/thumbs/big/GJuMbGXXedY.jpg?v=20261202g")}
+.s3 i::before{background-image:url("data/thumbs/big/GJuMbGXXedY.jpg?v=20261202h")}
 .home .t1{left:calc(206 * var(--u));top:calc(200 * var(--u));transform:rotate(-14deg)}
 .home .t2{left:calc(6 * var(--u));top:calc(330 * var(--u));width:70px;transform:rotate(-20deg)}
 .home .t3{left:calc(300 * var(--u));top:calc(368 * var(--u));width:66px;transform:rotate(24deg)}

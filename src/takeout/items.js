@@ -1,5 +1,5 @@
 // Incremental Takeout item parsers (JSON array / HTML outer-cells) and normalisation.
-import { parseTakeoutDate } from './dates.js?v=20261202g';
+import { parseTakeoutDate } from './dates.js?v=20261202h';
 
 /** Emits each top-level array element (object) via JSON.parse; accepts arbitrary chunks. */
 export function createJsonItemParser(onItem) {

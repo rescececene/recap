@@ -1,7 +1,7 @@
 // 칭호: the two strongest traits as a gallery nickname ("새벽 4시 라방 지박령"), never a cute badge
 // (no '-러', 요정, 새내기, ~쟁이 — user 12-01: "너무 귀여운 말투"). Words the gallery uses for people:
 // 상주 인원 · 지박령 · 단골 · 고인물 · 뉴비 · 비공식 직원 · 대기조 · 중독자 · N회차 · 찍먹.
-import { hourKo, songKo, tenure } from './lines.js?v=20261202g';
+import { hourKo, songKo, tenure } from './lines.js?v=20261202h';
 
 const MAX = 16;
 const fits = (t) => [...t].length <= MAX;

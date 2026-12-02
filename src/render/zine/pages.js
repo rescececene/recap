@@ -1,16 +1,16 @@
 // The recap as a hand-made riso zine (approved draft 7): one page per story, grounds alternating paper / blue / yellow /
 // black / pink. Each planner lays its page out top to bottom (measured text, seeded hand-made shapes) and returns
 // {key, bg, height, els, keys, meta}; sections.js draws the elements. Deterministic: same stats + seed -> same pages.
-import { W, font, textWidth, wrapBalanced, ellipsize, INK } from '../draw.js?v=20261202g';
+import { W, font, textWidth, wrapBalanced, ellipsize, INK } from '../draw.js?v=20261202h';
 import {
   PAL, INKC, PAPER, rnd, ringOps, strokeOps, arrowOps, tallyOps, tornPoly, stripPoly, tapePoly,
   rotExtent, rotExtentX, opsExtent, textExtent, textExtentX,
-} from './kit.js?v=20261202g';
-import { chooseTitle } from '../../title.js?v=20261202g';
+} from './kit.js?v=20261202h';
+import { chooseTitle } from '../../title.js?v=20261202h';
 import {
   envOf, buildTopics, littleTopic, dn, ds, kd, hm, partOfDay, clock12, timeKo, timeLong, dateKo, durKo, spanKo,
   dec, pct, N, clean, shortTitle, storyName,
-} from './topics.js?v=20261202g';
+} from './topics.js?v=20261202h';
 
 export const SITE = 'rescececene.github.io/recap';
 const X = 60;

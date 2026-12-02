@@ -1,10 +1,10 @@
 // Page controller: screens, worker, drawing, save/share, 도장깨기.
-import { loadCatalog } from './src/catalog.js?v=20261202g';
-import { composeImages } from './src/render/compose.js?v=20261202g';
-import { loadAssets } from './src/render/assets.js?v=20261202g';
-import { buildSections } from './src/render/sections.js?v=20261202g';
+import { loadCatalog } from './src/catalog.js?v=20261202h';
+import { composeImages } from './src/render/compose.js?v=20261202h';
+import { loadAssets } from './src/render/assets.js?v=20261202h';
+import { buildSections } from './src/render/sections.js?v=20261202h';
 
-const VERSION = '20261202g';
+const VERSION = '20261202h';
 const $ = (id) => document.getElementById(id);
 const ERR = {
   NOT_TAKEOUT: '유튜브 기록 파일이 아니에요. 테이크아웃에서 받은 zip을 그대로 넣어 주세요.',
@@ -95,7 +95,7 @@ window.__recap.ready.catch(() => {});
 // ---- file -> worker
 function spareWorker() {
   try {
-    const w = new Worker('./src/worker.js?v=20261202g', { type: 'module' });
+    const w = new Worker('./src/worker.js?v=20261202h', { type: 'module' });
     w.onerror = () => { if (S.spare === w) S.spare = null; w.terminate(); };
     w.onmessage = (e) => { if (e.data?.type === 'ready' && S.spare === w) window.__recap.workerReady = true; };
     S.spare = w;
@@ -135,7 +135,7 @@ async function takeWorker() {
   S.spare = null;
   window.__recap.workerReady = false;
   if (w) { w.onerror = null; return w; }
-  return new Worker('./src/worker.js?v=20261202g', { type: 'module' });
+  return new Worker('./src/worker.js?v=20261202h', { type: 'module' });
 }
 const fileErr = (code) => { const e = $('file-err'); e.textContent = ERR[code] ?? ERR.OTHER; e.hidden = false; };
 $('file-in').addEventListener('change', async (ev) => {

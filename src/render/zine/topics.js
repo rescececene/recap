@@ -1,6 +1,6 @@
 // Which pages a record gets and what each one says: the topic choice, data and lines of the earlier map design
 // (layout.js buildStops), without any road or map words. Pure: Stats + Assets (video lookups, photos) + seed in.
-import { lineFor, songKo, num, fnv1a } from '../../lines.js?v=20261202g';
+import { lineFor, songKo, num, fnv1a } from '../../lines.js?v=20261202h';
 
 /* ---------- dates and words (KST) ---------- */
 const DAY = 86400000;
