@@ -38,19 +38,23 @@ export const N = (x) => num(x);
 
 /** Copy rules on the image: no emoji, no long dashes, straight quotes (video titles and channel names are data, kept otherwise). */
 export function clean(s) {
-  return String(s ?? '')
+  const raw = String(s ?? '');
+  let t = raw
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/[—―–]/g, '-')
     .replace(/\p{Extended_Pictographic}|[‍︎️⃣]|[\u{1f3fb}-\u{1f3ff}]/gu, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  // '🥟와 🐶 출동' -> '와 출동': the particle left behind by an emoji at the start goes too
+  if (/^\p{Extended_Pictographic}/u.test(raw.trim())) t = t.replace(/^(와|과|랑|이랑|하고|이|가|의)\s+/, '');
+  return t;
 }
 /** A video title made short for a caption: brand prefix and 'Official' dropped. */
 export function shortTitle(title) {
   let t = clean(title);
   t = t.replace(/RESCENE\s*\(리센느\)\s*/gi, '').replace(/^\s*RESCENE\s+/i, '').replace(/\s*\|\s*$/, '');
   t = t.replace(/\bOfficial\s+(?=MV\b)/i, '');
-  t = t.replace(/(^|\s)#[^\s#]+/g, ' '); // hashtags (#리센느 #shorts) are not part of the title
+  t = t.replace(/(^|\s)#[^\s#\d][^\s#]*/g, ' '); // hashtags (#리센느 #shorts) are not part of the title; '#2' stays
   return t.replace(/\s{2,}/g, ' ').replace(/^[\s|·-]+|[\s|·-]+$/g, '').trim();
 }
 /** The song name in quotes inside a title ('Deja Vu'), or null. */

@@ -396,13 +396,14 @@ function pageCover(env, bg) {
   const { S, A, period } = env;
   const lines = period === '2026' ? ['26년', '너튜브', '결산'] : ['입덕부터', '너튜브', '결산'];
   P.meta.title = period === '2026' ? '26년 너튜브 결산 · 리센느편' : '너튜브 결산 · 리센느편 · 입덕부터';
+  // the first two lines stay left of the sticker (it reaches down to the second line)
+  const room = (i) => (i < 2 ? 630 : CW);
   let px = 250;
-  lines.forEach((l, i) => { px = Math.min(px, fitPx(P, 'bhs', l, i === 0 ? 600 : CW, 250, 120, -0.01)); });
+  lines.forEach((l, i) => { px = Math.min(px, fitPx(P, 'bhs', l, room(i), 250, 120, -0.01)); });
   const pitch = Math.round(px * 0.98);
   const top0 = 40;
-  const titleEls = lines.map((l, i) => put(P, l, 52, top0 + i * pitch + 0.79 * px, 'bhs', px, INKC.blue, { blend: 'multiply', ls: -0.01, maxW: i === 0 ? 600 : CW }));
+  const titleEls = lines.map((l, i) => put(P, l, 52, top0 + i * pitch + 0.79 * px, 'bhs', px, INKC.blue, { blend: 'multiply', ls: -0.01, maxW: room(i) }));
   sticker(P, 825, 195, 125, INKC.yellow, ['리센느편'], { px: 54, rot: -10 });
-  exampleStamp(P, 850, 420);
   const l3top = top0 + 2 * pitch;
   const lastRight = 52 + titleEls[2].w;
   // collage of the most watched videos (pictures that can be shown large only; sprite cells as small prints)
@@ -439,6 +440,7 @@ function pageCover(env, bg) {
   const days = env.days;
   const parts = n === 0 ? ['리센느 영상 아직', '0개', ''] : days ? [`${N(days)}일 동안`, `${N(n)}번`, '봄'] : ['리센느', `${N(n)}번`, '봄'];
   ringedLine(P, parts, 64, 'dokdo', 86, INKC.pink, INKC.pink, -2, 'cover', 870);
+  if (env.example) { exampleStamp(P, 830, P.y + 80); P.y += 140; }
   P.height = P.y + 120;
   return P;
 }
@@ -743,19 +745,31 @@ function pagePeak(env, tp, bg) {
   P.y += 50;
   if (tp.rel) {
     const ph = env.A.photo(tp.rel.id);
-    if (ph) {
+    const note = tp.rel.sameDay ? '그날 올라온 영상' : '전날 올라온 영상';
+    if (ph?.hi) {
+      // the release as a print, a handwritten note beside it with an arrow
       const top = P.y;
       const c = photoBlock(P, { id: tp.rel.id, title: tp.rel.title }, { key: 'rel', w: 520, rot: -3, caption: false });
       const nx = c.x1 + 40;
-      if (XR - nx >= 200) {
-        const s1 = tp.rel.sameDay ? '그날' : '전날';
-        const e1 = put(P, s1, nx, top + 110, 'pen', 66, pal.hand, { rot: 2, maxW: XR + 40 - nx });
-        put(P, '올라온 영상', nx, top + 182, 'pen', fitPx(P, 'pen', '올라온 영상', 990 - nx, 66, 56), pal.hand, { rot: 2, maxW: 990 - nx });
-        arrow(P, nx + 60, top + 230, c.x1 - 30, top + 170, pal.hand, 'rel', { bend: -0.25 });
-        void e1;
-      } else block(P, tp.rel.sameDay ? '그날 올라온 영상' : '전날 올라온 영상', { fam: 'pen', px: 64, color: pal.hand });
+      const [n1, n2] = [tp.rel.sameDay ? '그날' : '전날', '올라온 영상'];
+      if (fits(P, 'pen', 56, n2, 975 - nx)) {
+        const px = fitPx(P, 'pen', n2, 975 - nx, 66, 56);
+        put(P, n1, nx, top + 110, 'pen', px, pal.hand, { rot: 2, maxW: 975 - nx });
+        put(P, n2, nx, top + 182, 'pen', px, pal.hand, { rot: 2, maxW: 975 - nx });
+        arrow(P, nx + 50, top + 232, c.x1 - 26, top + 172, pal.hand, 'rel', { bend: -0.25 });
+      } else block(P, note, { fam: 'pen', px: 64, color: pal.hand });
       block(P, shortTitle(tp.rel.title), { fam: 'gowun', px: 34, color: pal.sub, maxLines: 2, gap: 0 });
       P.y += 50;
+    } else if (ph) {
+      // only a small print: the note and the title beside it
+      const top = P.y;
+      const f = frame(P, ph, X + 14, top + 30, 180, 101, { border: 10, rot: -3 });
+      tape(P, f.x0 + 50, f.y0 - 12, 110, -10, 'rel|f');
+      const tx = f.x1 + 46;
+      P.y = top + 30;
+      block(P, note, { fam: 'pen', px: 66, color: pal.hand, x: tx, maxW: XR - tx, gap: 12 });
+      block(P, shortTitle(tp.rel.title), { fam: 'gowun', px: 34, color: pal.sub, maxLines: 2, x: tx, maxW: XR - tx });
+      P.y = Math.max(P.y, f.y1 + 10) + 60;
     }
   }
   handLine(P, tp.line, { color: pal.mark === INKC.black ? pal.hand : pal.mark, px: 84, rot: -3 });
@@ -956,9 +970,11 @@ function pageDawn(env, tp, bg) {
     strokeOps(cx + (r - k) * Math.cos(a), cy + (r - k) * Math.sin(a), cx + (r - 2) * Math.cos(a), cy + (r - 2) * Math.sin(a), Rr, { bend: 0, wob: 0.6 }, ops);
   }
   push(P, { t: 'path', ops, color: pal.fg, w: 5, y0: cy - r - 12, y1: cy + r + 12, xr: [cx - r - 12, cx + r + 12] }, 4);
+  let labBottom = cy + r;
   for (const [lab, hh, dx, dy] of [['0시', 0, -24, -18], ['6시', 6, 14, 10], ['12시', 12, -30, 40], ['18시', 18, -76, 10]]) {
     const a = toA(hh);
-    put(P, lab, cx + (r + 26) * Math.cos(a) + dx, cy + (r + 26) * Math.sin(a) + dy, 'gowun', 30, pal.sub, { maxW: 80 });
+    const e = put(P, lab, cx + (r + 26) * Math.cos(a) + dx, cy + (r + 26) * Math.sin(a) + dy, 'gowun', 30, pal.sub, { maxW: 80 });
+    labBottom = Math.max(labBottom, e.y1);
   }
   let leftBottom = cy - r;
   if (tp.latest) {
@@ -986,7 +1002,7 @@ function pageDawn(env, tp, bg) {
       leftBottom = P.y;
     }
   }
-  P.y = Math.max(cy + r + 60, leftBottom);
+  P.y = Math.max(labBottom + 50, leftBottom);
   if (tp.latest?.photo && env.A.photo(tp.latest.photo.id)) {
     const [h, m] = hm(tp.latest.t);
     block(P, `새벽 ${clock12(h, m)}에 보던 영상`, { fam: 'gowun', px: 36, color: pal.sub, gap: 0 });

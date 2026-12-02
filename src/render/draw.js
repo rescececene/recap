@@ -100,6 +100,14 @@ export function wrapText(measure, f, s, maxW, maxLines = 3, ls = 0) {
     cur = piece;
   }
   if (cur) lines.push(cur);
+  // a one-syllable word ('이', '그', '또') does not end a line when it can open the next one
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const ws = lines[i].split(' ');
+    const last = ws[ws.length - 1];
+    if (ws.length < 2 || chars(last).length !== 1 || !/[가-힣]/.test(last)) continue;
+    const next = `${last} ${lines[i + 1]}`;
+    if (fits(next)) { lines[i] = ws.slice(0, -1).join(' '); lines[i + 1] = next; }
+  }
   if (lines.length <= maxLines) return lines;
   const kept = lines.slice(0, maxLines);
   kept[maxLines - 1] = ellipsize(measure, f, `${kept[maxLines - 1]} ${lines.slice(maxLines).join(' ')}`, maxW, ls);

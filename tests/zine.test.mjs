@@ -171,6 +171,62 @@ for (const [name, make] of Object.entries(FIX)) {
   });
 }
 
+/* ---------- collisions: oriented boxes of letters, photos, stickers, labels (separating axis test) ---------- */
+const INKB = { bhs: [0.77, 0.03], pen: [0.72, 0.14], dokdo: [0.62, 0.24], gowun: [0.86, 0.08] };
+const famOfF = (f) => (/\bBhs\b/.test(f) ? 'bhs' : /\bPen\b/.test(f) ? 'pen' : /\bDokdo\b/.test(f) ? 'dokdo' : 'gowun');
+function rectPts(ax, ay, x0, y0, w, h, deg) {
+  const t = (deg * Math.PI) / 180;
+  return [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]].map(([x, y]) => [ax + x * Math.cos(t) - y * Math.sin(t), ay + x * Math.sin(t) + y * Math.cos(t)]);
+}
+function boxesOf(e) {
+  const px = pxOf(e.f ?? '0px');
+  switch (e.t) {
+    case 'text': {
+      const [a, b] = INKB[famOfF(e.f)];
+      const x0 = e.align === 'center' ? -e.w / 2 : e.align === 'right' ? -e.w : 0;
+      return [rectPts(e.x, e.y, x0, -a * px, e.w, (a + b) * px, e.rot ?? 0)];
+    }
+    case 'cut': return [rectPts(e.cx, e.cy, -e.bw / 2, -e.bh / 2, e.bw, e.bh, e.rot)];
+    case 'frame': return [rectPts(e.x + e.w / 2, e.y + e.h / 2, -e.w / 2 - e.border, -e.h / 2 - e.border, e.w + 2 * e.border, e.h + 2 * e.border, e.rot ?? 0)];
+    case 'sticker': return [rectPts(e.cx, e.cy, -e.r, -e.r, 2 * e.r, 2 * e.r, 0)];
+    case 'dymo': return [rectPts(e.x, e.y, 0, 0, e.w, e.h, e.rot)];
+    case 'label': return [rectPts(e.x + e.w / 2, e.y + e.h / 2, -e.w / 2, -e.h / 2, e.w, e.h, e.rot)];
+    case 'exstamp': return [rectPts(e.cx, e.cy, -84, -44, 168, 88, e.rot)];
+    default: return [];
+  }
+}
+function overlap(A, B, tol = 3) {
+  for (const poly of [A, B]) {
+    for (let i = 0; i < 4; i++) {
+      const [x1, y1] = poly[i];
+      const [x2, y2] = poly[(i + 1) % 4];
+      const nx = y1 - y2;
+      const ny = x2 - x1;
+      const L = Math.hypot(nx, ny) || 1;
+      const pr = (P) => P.map(([x, y]) => (x * nx + y * ny) / L);
+      const a = pr(A);
+      const b = pr(B);
+      if (Math.max(...a) - tol <= Math.min(...b) || Math.max(...b) - tol <= Math.min(...a)) return false;
+    }
+  }
+  return true;
+}
+for (const [name, make] of Object.entries(FIX)) {
+  test(`${name}: nothing collides (letters, photos, stickers, labels, the 예시 stamp)`, () => {
+    for (const p of plan(make(), A)) {
+      const items = p.els.filter((e) => ['text', 'cut', 'frame', 'sticker', 'dymo', 'label', 'exstamp'].includes(e.t)).map((e) => ({ e, b: boxesOf(e)[0] }));
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i];
+          const b = items[j];
+          if (a.e.t !== 'text' && b.e.t !== 'text' && !(a.e.t === 'exstamp' || b.e.t === 'exstamp')) continue; // pictures may overlap pictures (collage)
+          assert.ok(!overlap(a.b, b.b), `${p.key}: ${a.e.t} "${a.e.s ?? a.e.key ?? ''}" collides with ${b.e.t} "${b.e.s ?? b.e.key ?? ''}"`);
+        }
+      }
+    }
+  });
+}
+
 test('photos are never drawn larger than the picture; sprite cells only in small frames', () => {
   for (const s of [fullStats(story), y2026Stats(story), { ...example, period: '2026' }]) {
     for (const assets of [A, makeAssets({ bigs: false })]) {
