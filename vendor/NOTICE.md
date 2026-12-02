@@ -14,6 +14,7 @@ glyphs only). All under the SIL Open Font License 1.1; full text and copyright l
 - Dokdo: Copyright (c) 2005-2017 FONTRIX. File `dokdo.woff2` (family `Dokdo`)
 - Gowun Dodum: Copyright 2021 The Gowun Dodum Project Authors. File `gowun.woff2` (family `Gowun`)
   (sources: github.com/google/fonts, ofl/blackhansans · nanumpenscript · dokdo · gowundodum — all SIL OFL 1.1)
+  The page itself (style.css) uses the same four files under page-only family names `PgBhs` · `PgPen` · `PgDokdo` · `PgGowun`.
 
 ## fflate 0.8.2
 
@@ -110,7 +111,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Noto Sans KR (UI font)
 
-`vendor/fonts/ui/NotoSansKR-subset.woff2` is a subset (ASCII + KS X 1001 Hangul + the page's own characters) of the variable font Noto Sans KR, made by `tools/make_ui_assets.py`.
+`vendor/fonts/ui/NotoSansKR-subset.woff2` is a subset (ASCII + KS X 1001 Hangul + the page's own characters) of the variable font Noto Sans KR, made by `tools/make_ui_assets.py`. Since the collage restyle (2026-12-02) the page no longer references it.
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Noto is a trademark of Google LLC.
 

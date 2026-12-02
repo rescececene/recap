@@ -85,16 +85,11 @@ window.__recap.ready = (async () => {
   S.loaded = true;
   rearm(); // load the reader code now, so going offline later (or a bad signal) cannot break reading
 })();
-// Screen backgrounds and fonts: fetch them all now (same files for every visitor) so nothing is requested after a file is picked.
-S.pics = [];
-window.__recap.bgReady = window.__recap.ready.then(() => Promise.all([
-  ...['hero', 'geoje', 'osaka', 'seoul'].map((n) => {
-    const im = new Image(); S.pics.push(im);
-    im.src = `img/bg_${n}.webp?v=${VERSION}`;
-    return im.decode().catch(() => {});
-  }),
-  ...[...document.fonts].map((f) => f.load().catch(() => {})),
-])).catch(() => {}).then(() => { window.__recap.bgDone = true; });
+// Page fonts: fetch them all now (same files for every visitor) so nothing is requested after a file is picked.
+// (The screens after the pick use no picture files: paper, tape and torn edges are inline SVG in style.css.)
+window.__recap.bgReady = window.__recap.ready.then(() => Promise.all(
+  [...document.fonts].map((f) => f.load().catch(() => {})),
+)).catch(() => {}).then(() => { window.__recap.bgDone = true; });
 window.__recap.ready.catch(() => {});
 
 // ---- file -> worker
@@ -169,7 +164,7 @@ function waitUi() {
   $('work-pct').textContent = pct;
   $('bar-i').style.width = `${pct}%`;
   $('route').setAttribute('aria-valuenow', pct);
-  $('work-step').textContent = '지도 자료 받는 중';
+  $('work-step').textContent = '그림 자료 받는 중';
   $('work-n').textContent = '준비';
   $('work-eta').textContent = '다 받으면 파일을 읽기 시작해요';
   document.querySelectorAll('#s-work .ln u').forEach((u) => { u.className = ''; });
@@ -178,7 +173,7 @@ function waitUi() {
 
 const fmtEta = (s) => (s < 5 ? '곧 끝나요' : s < 60 ? `남은 시간 약 ${Math.round(s / 5) * 5}초` : `남은 시간 약 ${Math.ceil(s / 60)}분`);
 let t0 = 0;
-const STEPS = ['기록 읽는 중', '영상 찾는 중', '길 그리는 중', '마무리하는 중'];
+const STEPS = ['기록 읽는 중', '영상 찾는 중', '그림 그리는 중', '마무리하는 중'];
 function progress(frac, note) { // note: replaces the step name, for a pass that really is something else (the size retry)
   frac = S.maxFrac = Math.max(S.maxFrac, frac);
   const pct = Math.min(100, Math.round(frac * 100));
