@@ -190,6 +190,7 @@ h3{font-size:30px;line-height:1.1}
 .seg button.on{background:var(--ink);color:var(--paper2);text-shadow:0 2px 0 rgba(0,0,0,.55);box-shadow:0 3px 0 rgba(0,0,0,.28),0 8px 12px rgba(50,35,10,.2);transform:rotate(-1.2deg)}
 .seg button:disabled{opacity:.6}
 .print{position:relative;margin-top:30px;filter:var(--shadow)}
+.print:has(.open){filter:none} /* the unfolded picture is thousands of px tall: no filter layer that size on a phone */
 .imgbox{position:relative;min-height:220px;max-height:400px;overflow:hidden;padding:12px 12px 0;background:var(--paper2);-webkit-mask:var(--mb);mask:var(--mb)}
 .imgbox.open{max-height:none;padding:0;-webkit-mask:none;mask:none}
 .imgbox img{display:block;width:100%;height:auto;-webkit-touch-callout:default}
@@ -208,7 +209,8 @@ h3{font-size:30px;line-height:1.1}
 .acts .btn.p{flex:1.6}.acts .btn.o{flex:1}
 .hint{margin-top:16px;font:400 15px/1.65 var(--gw);color:var(--ink2)}
 .todo{position:relative;isolation:isolate;margin:44px -20px -34px;padding:38px 20px 44px}
-.todo::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--yellow) var(--grain);-webkit-mask:var(--mt);mask:var(--mt)}
+.todo::before{content:"";position:absolute;left:0;right:0;top:8px;bottom:0;z-index:-1;background:var(--yellow) var(--grain)}
+.todo::after{content:"";position:absolute;left:0;right:0;top:0;height:9px;z-index:-1;background:var(--yellow);-webkit-mask:var(--torn-t) 0 0/180px 9px repeat-x;mask:var(--torn-t) 0 0/180px 9px repeat-x}
 .lh{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
 .lh h3{font-size:34px}
 .lh span{font:400 24px/1.2 var(--pen);color:var(--ink)}
