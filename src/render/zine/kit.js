@@ -19,7 +19,8 @@ export const GROUND = { paper: '#f2eee5', blue: '#0e77ae', yellow: '#f2d40d', bl
 export const PAL = {
   paper: { fg: INKC.black, sub: INKC.black, num: INKC.blue, num2: INKC.pink, mark: INKC.pink, hand: INKC.black, hand2: INKC.blue, stamp: INKC.pink, blend: 'multiply', ex: INKC.pink, strip: '#f8f5ee', line: INKC.black },
   blue: { fg: PAPER, sub: PAPER, num: PAPER, num2: INKC.yellow, mark: INKC.yellow, hand: PAPER, hand2: INKC.yellow, stamp: INKC.yellow, blend: null, ex: INKC.yellow, strip: '#f8f5ee', line: PAPER },
-  yellow: { fg: INKC.black, sub: INKC.black, num: INKC.black, num2: INKC.pink, mark: INKC.pink, hand: INKC.black, hand2: INKC.black, stamp: INKC.pink, blend: 'multiply', ex: INKC.pink, strip: '#f8f5ee', line: INKC.black },
+  // stamps on yellow in a deeper red than the pink: thin pink-on-yellow strokes go soft in DC's WebP
+  yellow: { fg: INKC.black, sub: INKC.black, num: INKC.black, num2: INKC.pink, mark: INKC.pink, hand: INKC.black, hand2: INKC.black, stamp: '#e0342c', blend: 'multiply', ex: '#e0342c', strip: '#f8f5ee', line: INKC.black },
   black: { fg: PAPER, sub: PAPER, num: PAPER, num2: INKC.yellow, mark: INKC.yellow, hand: PAPER, hand2: INKC.yellow, stamp: INKC.yellow, blend: null, ex: INKC.yellow, strip: '#f8f5ee', line: PAPER, accent: INKC.pink },
   pink: { fg: INKC.black, sub: INKC.black, num: INKC.black, num2: PAPER, mark: INKC.black, hand: INKC.black, hand2: INKC.black, stamp: INKC.black, blend: 'multiply', ex: INKC.black, strip: '#f8f5ee', line: INKC.black },
 };

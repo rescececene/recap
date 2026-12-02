@@ -255,17 +255,16 @@ function exampleStamp(P, cx, cy) {
   push(P, { t: 'exstamp', cx, cy, rot: -8, color: P.pal.ex, f: font('bhs', 50), y0: cy - 70, y1: cy + 70, xr: [cx - 95, cx + 95] }, 9);
   P.meta.example = true;
 }
+/** Where a page's first line starts: below a band kept free for the 예시 stamp in the example. */
+function startAt(P, y) {
+  P.y = y + (P.env.example ? 84 : 0);
+  return P.y;
+}
 
 /** The fan's line from the bank (lines.js), handwritten. */
 function handLine(P, s, o = {}) {
   if (!s) return null;
   return block(P, clean(s), { fam: 'pen', px: o.px ?? 76, pxMin: 60, color: o.color ?? P.pal.hand, maxLines: 3, rot: o.rot ?? -1.5, x: o.x ?? X, maxW: o.maxW ?? CW, gap: o.gap ?? 0, lead: 1.1 });
-}
-
-/** Short marker note (Dokdo, >= 56 px), optionally with an arrow pointing at (ax, ay). */
-function markerNote(P, s, x, base, o = {}) {
-  const px = fitPx(P, 'dokdo', s, o.maxW ?? XR - x, o.px ?? 84, 56);
-  return put(P, s, x, base, 'dokdo', px, o.color ?? P.pal.mark, { rot: o.rot ?? -4, maxW: o.maxW ?? XR - x });
 }
 
 /** Little filled/empty tiles like a fraction drawn by hand (draft: three squares, one filled). */
@@ -490,11 +489,11 @@ function pageTotal(env, bg) {
   const P = newPage(env, 'total', bg);
   const { S } = env;
   const pal = P.pal;
-  P.y = 80;
+  startAt(P, 80);
   const days = env.days;
   block(P, days ? `${N(days)}일 동안 본 리센느 영상` : '본 리센느 영상', { fam: 'gowun', px: 44, color: pal.sub, gap: 40 });
   const bn = bigNum(P, N(S.resceneCount ?? 0), '번', { px: 300, pxMin: 160, color: pal.num, unitRatio: 0.4, maxW: 860, blend: inkBlend(P), gap: 50 });
-  exampleStamp(P, 860, 70);
+  exampleStamp(P, 860, 58);
   if (days) {
     const avg = (S.resceneCount ?? 0) / days;
     const s = `하루 평균 ${avg >= 10 ? N(avg) : dec(avg)}번`;
@@ -527,7 +526,7 @@ const PAGES = {
 function topicPage(env, tp, bg) {
   const P = newPage(env, `p:${tp.id}`, bg);
   P.meta.topic = tp.id;
-  exampleStamp(P, 860, 70);
+  exampleStamp(P, 860, 58);
   return P;
 }
 
@@ -544,11 +543,23 @@ function photoBlock(P, photo, o = {}) {
     const x = o.x ?? (o.right ? XR - (w + 32) - 8 : X - 8);
     c = cutout(P, ph, x, P.y + 20, w, rot, o.key ?? 'p', { tapes: o.tapes ?? 2 });
   } else {
+    // only the 128x72 sprite cell: a small print (<= 192 px) with the title beside it, never blown up
     const fw = 180;
-    const x = o.x ?? (o.right ? XR - fw - 30 : X + 20);
-    const f = frame(P, ph, x, P.y + 30, fw, 101, { border: 10, rot });
+    const x = o.x ?? (o.right ? XR - fw - 30 : X + 14);
+    const top = P.y;
+    const f = frame(P, ph, x, top + 30, fw, 101, { border: 10, rot: Math.max(-3, Math.min(3, rot)) });
     tape(P, f.x0 + 50, f.y0 - 12, 110, rot - 7, `${o.key ?? ''}|f`);
-    c = { x0: f.x0 - 10, x1: f.x1 + 10, y0: f.y0 - 10, y1: f.y1 + 10 };
+    c = { x0: f.x0 - 10, x1: f.x1 + 10, y0: f.y0 - 10, y1: f.y1 + 10, small: true };
+    if (o.caption !== false && photo.title && !o.right) {
+      const cap = shortTitle(photo.title);
+      const cx = c.x1 + 36;
+      if (cap) {
+        P.y = top + 46;
+        block(P, cap, { fam: 'gowun', px: 34, color: P.pal.sub, maxLines: 3, x: cx, maxW: XR - cx });
+      }
+      P.y = Math.max(P.y, c.y1) + 30;
+      return c;
+    }
   }
   P.y = c.y1 + 30;
   if (o.caption !== false && photo.title) {
@@ -558,10 +569,27 @@ function photoBlock(P, photo, o = {}) {
   return c;
 }
 
+/** A row of day circles: `days` of them (or one per unit), the last one filled (the day it happened). */
+function dayRow(P, days, key, o = {}) {
+  if (!(days > 0)) return;
+  const unit = unitFor(days, 60);
+  const n = Math.ceil(days / unit);
+  const cols = 15;
+  const pitch = 57;
+  const r = 19;
+  const items = [];
+  for (let i = 0; i < n; i++) items.push(X + 24 + (i % cols) * pitch, P.y + r + 4 + Math.floor(i / cols) * pitch, r, i === n - 1 ? 1 : 0);
+  const rows = Math.ceil(n / cols);
+  push(P, { t: 'dots', items, onColor: o.on ?? P.pal.num2, offColor: P.pal.fg, blend: inkBlend(P), y0: P.y - 4, y1: P.y + rows * pitch + 8, xr: [X, XR] }, 4);
+  P.y += rows * pitch + 8;
+  block(P, unit > 1 ? `동그라미 하나 = ${unit}일` : `동그라미 하나 = 하루`, { fam: 'gowun', px: 34, color: P.pal.sub });
+  void key;
+}
+
 function pageStart(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '기록에 남은 첫 리센느 영상', { fam: 'gowun', px: 38, color: pal.sub, gap: 30, maxW: 700 });
   block(P, dateKo(tp.date, env.refYear), { fam: 'bhs', px: 150, pxMin: 90, color: pal.fg, gap: 34 });
   const [h, m] = hm(tp.t);
@@ -589,22 +617,36 @@ function pageStart(env, tp, bg) {
 function pageFirstFancam(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, `처음 본 직캠 · ${dateKo(tp.date, env.refYear)}`, { fam: 'gowun', px: 38, color: pal.sub, gap: 30, maxW: 700 });
   block(P, tp.member ? `${tp.member} 직캠` : '첫 직캠', { fam: 'bhs', px: 140, pxMin: 90, color: pal.fg, gap: 30 });
-  const b = bigNum(P, tp.days > 0 ? `${N(tp.days)}일` : '첫날', tp.days > 0 ? '만에' : null, { px: 240, pxMin: 120, color: pal.num2, unitRatio: 0.4, gap: 20 });
-  const sx = Math.min(XR - 70, b.x1 + 80);
-  if (sx + 60 < XR) markerNote(P, tp.say, Math.min(sx, XR - 260), b.base - 40, { maxW: XR - Math.min(sx, XR - 260) });
+  const b = bigNum(P, tp.days > 0 ? `${N(tp.days)}일` : '첫날', tp.days > 0 ? '만에' : null, { px: 240, pxMin: 120, color: pal.num2, unitRatio: 0.4, gap: 30 });
+  sideNote(P, tp.say, b);
+  dayRow(P, tp.days, 'fc');
+  P.y += 30;
   photoBlock(P, tp.photo, { key: 'fc', w: 600 });
   P.y += 50;
   handLine(P, tp.line);
   return P;
 }
 
+/** The marker note to the right of a big number when there is room, else under it. */
+function sideNote(P, s, b, o = {}) {
+  if (!s) return;
+  const px = o.px ?? 80;
+  const w = textWidth(P.M, font('dokdo', px), s);
+  const x = b.x1 + 50;
+  if (x + w <= XR + 20) put(P, s, x, b.base - (o.lift ?? 40), 'dokdo', px, P.pal.mark, { rot: -5, maxW: 980 - x });
+  else {
+    const bx = Math.max(X, XR - 40 - Math.min(w, CW));
+    block(P, s, { fam: 'dokdo', px, color: P.pal.mark, rot: -4, x: bx, maxW: XR - bx, gap: 20 });
+  }
+}
+
 function pageFirstSearch(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '처음 직접 검색한 날', { fam: 'gowun', px: 38, color: pal.sub, gap: 30, maxW: 700 });
   block(P, dateKo(tp.date, env.refYear), { fam: 'bhs', px: 140, pxMin: 90, color: pal.fg, gap: 50 });
   // a search box drawn by hand, with the query in it
@@ -636,11 +678,10 @@ function pageFirstSearch(env, tp, bg) {
 function pageRing(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 60;
+  startAt(P, 60);
   block(P, '같은 영상', { fam: 'bhs', px: 110, color: pal.fg, gap: 30, maxW: 700 });
   const b = bigNum(P, `${N(tp.count)}번`, null, { px: 300, pxMin: 160, color: pal.num2, gap: 70 });
-  const sx = b.x1 + 50;
-  if (sx < XR - 200) markerNote(P, tp.say, sx, b.base - 60, { maxW: XR - sx, px: 90 });
+  sideNote(P, tp.say, b, { px: 90, lift: 60 });
   const ph = tp.photo ? env.A.photo(tp.photo.id) : null;
   if (ph) {
     // contact sheet: the same picture once per watch (capped, the last one is the record)
@@ -689,7 +730,7 @@ function pageRing(env, tp, bg) {
 function pagePeak(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 60;
+  startAt(P, 60);
   block(P, `${dateKo(tp.date, env.refYear)}, 하루에`, { fam: 'bhs', px: 96, pxMin: 70, color: pal.fg, gap: 20, maxW: 720 });
   bigNum(P, N(tp.count), '개', { px: 400, pxMin: 180, color: pal.num, unitRatio: 0.38, gap: 60 });
   const unit = unitFor(tp.count, 400);
@@ -724,7 +765,7 @@ function pagePeak(env, tp, bg) {
 function pageComeback(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, `${dateKo(tp.date, env.refYear)} 컴백`, { fam: 'gowun', px: 38, color: pal.sub, gap: 26, maxW: 700 });
   block(P, tp.song ? `'${tp.song}' 컴백` : '컴백 주간', { fam: 'bhs', px: 120, pxMin: 80, color: pal.fg, gap: 30, maxW: 760 });
   const r = tp.ratio;
@@ -755,7 +796,7 @@ function pageComeback(env, tp, bg) {
 function pageStreak(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, `${N(tp.days)}일 연속 출석`, { fam: 'bhs', px: 140, pxMin: 90, color: pal.fg, gap: 34, maxW: 760 });
   block(P, `${dateKo(tp.from, env.refYear)}부터 ${dateKo(tp.to, env.refYear)}까지 하루도 안 빠짐`, { fam: 'gowun', px: 36, color: pal.sub, maxLines: 2, gap: 50 });
   P.y = stampGrid(P, tp.days, P.y, 'streak', { color: pal.stamp }) + 60;
@@ -788,7 +829,7 @@ function stampGrid(P, days, top, key, o = {}) {
       gaps.push(a, a + len);
       a += len + U(Rr, 0.12, 0.3);
     }
-    items.push({ t: 'stamp', cx, cy, r, rot: U(Rr, -25, 25), alpha: U(Rr, 0.72, 0.95), color: o.color ?? P.pal.stamp, lw: r >= 24 ? 5 : 4, arcs: gaps,
+    items.push({ t: 'stamp', cx, cy, r, rot: U(Rr, -25, 25), alpha: U(Rr, 0.8, 0.97), color: o.color ?? P.pal.stamp, lw: r >= 24 ? 6 : 5, arcs: gaps,
       glyph: r >= 26 && o.glyph !== false ? { s: o.glyphS ?? '출', f: font('bhs', Math.round(r * 1.2)), y: Math.round(r * 0.45) } : null, blend: inkBlend(P),
       y0: cy - r - 8, y1: cy + r + 8, xr: [cx - r - 8, cx + r + 8] });
   }
@@ -806,12 +847,11 @@ function stampGrid(P, days, top, key, o = {}) {
 function pageHiatus(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, `${dateKo(tp.from, env.refYear)}부터 ${dateKo(ds(dn(tp.to) - 1), env.refYear)}까지`, { fam: 'gowun', px: 38, color: pal.sub, gap: 26, maxW: 760 });
   block(P, '잠수', { fam: 'bhs', px: 140, color: pal.fg, gap: 20 });
   const b = bigNum(P, `${N(tp.days)}일`, null, { px: 300, pxMin: 160, color: pal.num, gap: 50 });
-  const sx = b.x1 + 60;
-  if (sx < XR - 220) markerNote(P, tp.say, sx, b.base - 50, { maxW: XR - sx });
+  sideNote(P, tp.say, b, { lift: 50 });
   // the empty days: dotted rings where the stamps would have been
   const unit = unitFor(tp.days, 84);
   const n = Math.ceil(tp.days / unit);
@@ -829,9 +869,7 @@ function pageHiatus(env, tp, bg) {
   P.y += rows * pitch + 16;
   block(P, unit > 1 ? `빈 동그라미 하나 = ${unit}일` : '리센느 기록 없는 날', { fam: 'gowun', px: 34, color: pal.sub, gap: 50 });
   if (tp.back) {
-    block(P, `${dateKo(tp.back.date, env.refYear)} 복귀`, { fam: 'bhs', px: 110, pxMin: 80, color: pal.fg, gap: 10, maxW: 700 });
-    const sb = put(P, tp.sayBack, XR - 10, P.y - 20, 'dokdo', 80, pal.mark, { align: 'right', rot: -4, maxW: 300 });
-    void sb;
+    block(P, `${dateKo(tp.back.date, env.refYear)} 복귀`, { fam: 'bhs', px: 110, pxMin: 80, color: pal.fg, gap: 10, maxW: 760 });
     if (tp.back.photo) photoBlock(P, tp.back.photo, { key: 'back', w: 560 });
     P.y += 50;
   }
@@ -842,7 +880,7 @@ function pageHiatus(env, tp, bg) {
 function pageBinge(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, dateKo(tp.date, env.refYear), { fam: 'gowun', px: 40, color: pal.sub, gap: 26, maxW: 700 });
   block(P, '안 끊고 연속', { fam: 'bhs', px: 120, color: pal.fg, gap: 20 });
   bigNum(P, `${N(tp.count)}개`, null, { px: 300, pxMin: 160, color: pal.num, gap: 40 });
@@ -877,7 +915,7 @@ function pageBinge(env, tp, bg) {
 function pageDayRepeat(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, `${dateKo(tp.date, env.refYear)} 하루에`, { fam: 'gowun', px: 40, color: pal.sub, gap: 26, maxW: 700 });
   block(P, '같은 영상', { fam: 'bhs', px: 120, color: pal.fg, gap: 20 });
   bigNum(P, `${N(tp.count)}번`, null, { px: 300, pxMin: 160, color: pal.num2, gap: 50 });
@@ -899,7 +937,7 @@ function pageDayRepeat(env, tp, bg) {
 function pageDawn(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '새벽에', { fam: 'bhs', px: 120, color: pal.fg, gap: 24 });
   bigNum(P, `${N(tp.count)}번`, null, { px: 230, pxMin: 140, color: pal.fg, gap: 40 });
   block(P, `자정부터 새벽 5시 전까지 · 전체의 ${pct(tp.share)}`, { fam: 'gowun', px: 36, color: pal.sub, gap: 60 });
@@ -963,9 +1001,15 @@ function pageDawn(env, tp, bg) {
 function pageMember(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 50;
-  if (tp.photo) { photoBlock(P, tp.photo, { key: 'fan', w: 640, rot: -3, caption: false }); P.y += 20; } else P.y = 70;
-  block(P, tp.name ?? '리센느 전체', { fam: 'bhs', px: 200, pxMin: 110, color: pal.fg, gap: 20 });
+  startAt(P, 50);
+  const ph = tp.photo ? env.A.photo(tp.photo.id) : null;
+  if (ph?.hi) { photoBlock(P, tp.photo, { key: 'fan', w: 640, rot: -3, caption: false }); P.y += 20; } else startAt(P, 70);
+  if (ph && !ph.hi) {
+    // a small print of the fancam beside the name
+    const f = frame(P, ph, XR - 200, P.y + 30, 180, 101, { border: 10, rot: 4 });
+    tape(P, f.x0 + 60, f.y0 - 12, 110, -6, 'fan|f');
+  }
+  block(P, tp.name ?? '리센느 전체', { fam: 'bhs', px: 200, pxMin: 110, color: pal.fg, gap: 20, maxW: ph && !ph.hi ? CW - 260 : CW });
   bigNum(P, `${N(tp.n)}번`, null, { px: 200, pxMin: 120, color: pal.fg, gap: 30, blend: null });
   block(P, tp.name ? `제목에 ${tp.name} 이름이 나온 영상` : '멤버 이름이 골고루 나옴', { fam: 'gowun', px: 36, color: pal.sub, gap: 50 });
   const list = Object.entries(tp.counts).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
@@ -991,13 +1035,15 @@ function pageMember(env, tp, bg) {
 function pageFast(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   const ph = tp.photo ? env.A.photo(tp.photo.id) : null;
-  const head = put(P, '공개', X, 70 + INK.bhs[0] * 130, 'bhs', 130, pal.fg, { maxW: 300 });
+  const head = put(P, '공개', X, P.y + INK.bhs[0] * 130, 'bhs', 130, pal.fg, { maxW: 300 });
   let top = head.y1 + 30;
   if (ph) {
     const pw = Math.min(ph.hi ? 600 : 180, nativeW(ph.key));
-    const c = ph.hi ? cutout(P, ph, XR - pw - 32 + 10, 60, pw, 4, 'fast') : frame(P, ph, XR - 210, 90, 180, 101, { border: 10, rot: 4 });
+    const y0 = P.y - 10;
+    const c = ph.hi ? cutout(P, ph, XR - pw - 32 + 10, y0, pw, 4, 'fast') : frame(P, ph, XR - 210, y0 + 30, 180, 101, { border: 10, rot: 4 });
+    if (!ph.hi) tape(P, c.x0 + 60, c.y0 - 12, 110, -4, 'fast|f');
     top = Math.max(top, (c.y1 ?? 0) + 30);
   }
   P.y = top;
@@ -1013,7 +1059,7 @@ function pageFast(env, tp, bg) {
 function pageSlow(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '제일 빨리 본 것도', { fam: 'bhs', px: 110, pxMin: 80, color: pal.fg, gap: 30, maxW: 760 });
   bigNum(P, tp.hrs < 24 ? `${N(tp.hrs)}시간` : `${N(Math.floor(tp.hrs / 24))}일`, '뒤', { px: 260, pxMin: 140, color: pal.num, unitRatio: 0.42, gap: 30 });
   if (tp.pubT != null) block(P, `${dateKo(kd(tp.pubT), env.refYear)} ${timeLong(tp.pubT)} 공개`, { fam: 'gowun', px: 38, color: pal.sub, gap: 10 });
@@ -1026,7 +1072,7 @@ function pageSlow(env, tp, bg) {
 function pageOnTime(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '라방 정각 입장', { fam: 'bhs', px: 120, pxMin: 80, color: pal.fg, gap: 26, maxW: 760 });
   block(P, '최초 공개 · 라방 시작 5분 안', { fam: 'gowun', px: 36, color: pal.sub, gap: 40 });
   bigNum(P, N(tp.count), `/ ${N(tp.total)}`, { px: 260, pxMin: 140, color: pal.num, unitRatio: 0.45, gap: 50 });
@@ -1056,7 +1102,7 @@ function circles(P, on, total, key) {
 function pageLive(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '라방 실시간 입장', { fam: 'bhs', px: 120, pxMin: 80, color: pal.fg, gap: 26, maxW: 760 });
   block(P, `라방 ${N(tp.watched)}개 봄`, { fam: 'gowun', px: 36, color: pal.sub, gap: 40 });
   bigNum(P, `${N(tp.realtime)}번`, null, { px: 260, pxMin: 140, color: pal.num, gap: 50 });
@@ -1072,7 +1118,7 @@ function pageLive(env, tp, bg) {
 function pageCompletion(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '공식 영상 정주행', { fam: 'bhs', px: 120, pxMin: 80, color: pal.fg, gap: 30, maxW: 760 });
   bigNum(P, N(tp.seen), `/ ${N(tp.total)}`, { px: 260, pxMin: 140, color: pal.num, unitRatio: 0.42, gap: 50 });
   const unit = tp.total <= 240 ? 1 : unitFor(tp.total, 240) < 5 ? 5 : unitFor(tp.total, 240);
@@ -1092,12 +1138,11 @@ function pageCompletion(env, tp, bg) {
 function pageSong(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '제일 많이 들은 곡', { fam: 'gowun', px: 40, color: pal.sub, gap: 30, maxW: 700 });
   block(P, `'${tp.ko ?? tp.name}'`, { fam: 'bhs', px: 170, pxMin: 80, color: pal.fg, gap: 30 });
   const b = bigNum(P, `${N(tp.count)}번`, null, { px: 260, pxMin: 140, color: pal.num, gap: 50 });
-  const sx = b.x1 + 60;
-  if (sx < XR - 220) markerNote(P, tp.say, sx, b.base - 60, { maxW: XR - sx });
+  sideNote(P, tp.say, b, { lift: 60 });
   if (tp.versions >= 2) {
     block(P, `버전만 ${N(tp.versions)}개`, { fam: 'pen', px: 72, color: pal.hand, gap: 20 });
     // little records, one per version (capped)
@@ -1121,15 +1166,19 @@ function pageSong(env, tp, bg) {
 function pageLowest(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '본 영상 중 조회수 제일 낮은 것', { fam: 'gowun', px: 38, color: pal.sub, gap: 20, maxW: 720 });
-  photoBlock(P, tp.photo, { key: 'low', w: 560, caption: false });
-  P.y += 20;
+  const big = tp.photo ? env.A.photo(tp.photo.id)?.hi : false;
+  if (big) { photoBlock(P, tp.photo, { key: 'low', w: 560, caption: false }); P.y += 20; } else P.y += 10;
   block(P, '조회수', { fam: 'bhs', px: 110, color: pal.fg, gap: 16 });
   const b = bigNum(P, `${N(tp.views)}회`, null, { px: 260, pxMin: 130, color: pal.num2, gap: 40 });
-  const sx = b.x1 + 60;
-  if (sx < XR - 220) markerNote(P, tp.say, sx, b.base - 50, { maxW: XR - sx });
-  if (tp.photo?.title) block(P, shortTitle(tp.photo.title), { fam: 'gowun', px: 36, color: pal.sub, maxLines: 2, gap: 10 });
+  sideNote(P, tp.say, b, { lift: 50 });
+  if (big && tp.photo?.title) block(P, shortTitle(tp.photo.title), { fam: 'gowun', px: 36, color: pal.sub, maxLines: 2, gap: 10 });
+  else if (!big) {
+    const c = photoBlock(P, tp.photo, { key: 'low' });
+    if (!c && tp.photo?.title) block(P, shortTitle(tp.photo.title), { fam: 'gowun', px: 36, color: pal.sub, maxLines: 2, gap: 0 });
+    P.y += 10;
+  }
   block(P, '조회수는 자료 모은 날 기준', { fam: 'gowun', px: 34, color: pal.sub, gap: 60 });
   handLine(P, tp.line);
   return P;
@@ -1138,7 +1187,7 @@ function pageLowest(env, tp, bg) {
 function pageAnniv(env, tp, bg) {
   const P = topicPage(env, tp, bg);
   const pal = P.pal;
-  P.y = 70;
+  startAt(P, 70);
   block(P, '기념일 출석', { fam: 'bhs', px: 130, color: pal.fg, gap: 26, maxW: 760 });
   block(P, '멤버 생일 · 데뷔일', { fam: 'gowun', px: 36, color: pal.sub, gap: 40 });
   bigNum(P, N(tp.attended), `/ ${N(tp.total)}`, { px: 260, pxMin: 140, color: pal.num, unitRatio: 0.45, gap: 50 });
@@ -1152,8 +1201,8 @@ function pageLittle(env, tp, bg) {
   const P = newPage(env, 'p:little', bg);
   P.meta.topic = 'little';
   const pal = P.pal;
-  exampleStamp(P, 860, 70);
-  P.y = 70;
+  exampleStamp(P, 860, 58);
+  startAt(P, 70);
   block(P, tp.head, { fam: 'gowun', px: 40, color: pal.sub, gap: 30, maxW: 760, maxLines: 2 });
   if (tp.date && tp.t) {
     block(P, dateKo(tp.date, env.refYear), { fam: 'bhs', px: 130, pxMin: 90, color: pal.fg, gap: 20 });
@@ -1184,8 +1233,8 @@ function pageNotebook(env, bg) {
   const { items, rest } = notebookItems(env.S.thatDay);
   P.meta.items = items.length;
   P.meta.rest = rest;
-  exampleStamp(P, 860, 70);
-  P.y = 60;
+  exampleStamp(P, 860, 58);
+  startAt(P, 60);
   block(P, '그날 나는', { fam: 'bhs', px: 110, color: pal.fg, gap: 34 });
   block(P, '리센느 공식 일정이 있던 날, 내 기록', { fam: 'gowun', px: 36, color: pal.sub, gap: 40, maxW: 760 });
   const pitch = 92;
@@ -1225,8 +1274,8 @@ function pageTotals(env, bg) {
   const P = newPage(env, 'totals', bg);
   const pal = P.pal;
   const { S } = env;
-  exampleStamp(P, 860, 70);
-  P.y = 70;
+  exampleStamp(P, 860, 58);
+  startAt(P, 70);
   block(P, env.period === '2026' ? '26년 리센느 믹스테이프' : '입덕부터 리센느 믹스테이프', { fam: 'gowun', px: 40, color: pal.sub, gap: 26, maxW: 720 });
   block(P, '숫자 모음', { fam: 'bhs', px: 130, color: pal.fg, gap: 50 });
   const rows = [];
@@ -1288,8 +1337,8 @@ function pageOthers(env, bg) {
   const named = (o?.top ?? []).filter((x) => x.ch);
   const q = o ? env.L('others') : null;
   P.meta.fallback = !q;
-  exampleStamp(P, 860, 70);
-  P.y = 70;
+  exampleStamp(P, 860, 58);
+  startAt(P, 70);
   block(P, '바람 지수 · 리센느 말고 본 채널', { fam: 'gowun', px: 38, color: pal.sub, gap: 34, maxW: 720 });
   if (o?.ratio != null) {
     const [a, b] = o.ratio >= 0.1 || o.ratio === 0 ? ['리센느 1번 볼 때', `딴 영상 ${dec(o.ratio)}번`] : [`리센느 ${N(1 / o.ratio)}번 볼 때`, '딴 영상 1번'];
@@ -1334,7 +1383,7 @@ function pageEnd(env, bg) {
   const P = newPage(env, 'end', bg);
   const pal = P.pal;
   const { S } = env;
-  P.y = 80;
+  startAt(P, 80);
   block(P, env.period === '2026' ? '올해의 칭호' : '지금까지 칭호', { fam: 'gowun', px: 40, color: pal.sub, gap: 30 });
   const d = dymo(P, 44, P.y, chooseTitle(S), { px: 68, bg: INKC.red, rot: -2, maxW: 900 });
   P.meta.title = d.e.s;
@@ -1358,7 +1407,7 @@ function pageEnd(env, bg) {
   const title = env.period === '2026' ? '26년 너튜브 결산 · 리센느편' : '너튜브 결산 · 리센느편 · 입덕부터';
   block(P, title, { fam: 'gowun', px: 34, color: pal.sub, gap: 10 });
   block(P, SITE, { fam: 'gowun', px: 34, color: pal.sub });
-  exampleStamp(P, 860, 70);
+  exampleStamp(P, 860, 58);
   return P;
 }
 
